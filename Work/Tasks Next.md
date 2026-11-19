@@ -2,11 +2,7 @@
 
 [[Home| Home]] · [[Work/Inbox|Inbox]] · [[Work/Projects|Projects]]
 
-- [ ] #task Judge the Projects for NAFSI hub
-- [ ] #task Create a 'research work-culture'
-- [x] #task Organize outlook email  [completion:: 2026-10-18]
-- [ ] #task Create a research tracker and share with anderson
-- [x] #task Send Dr. Anderson 2 project questions  [completion:: 2026-10-29]
+
 
 ## Tagged next tasks
 
@@ -34,3 +30,8 @@ group by heading
 
 > [!abstract]- Personal projects
 > ![[Personal/Home#Next actions]]
+
+# Archived
+
+- [x] #task Organize outlook email  [completion:: 2026-10-18] 🔒 [[2026-11-19]] 🕸️ Tasks Next
+- [x] #task Send Dr. Anderson 2 project questions  [completion:: 2026-10-29] 🔒 [[2026-11-19]] 🕸️ Tasks Next
