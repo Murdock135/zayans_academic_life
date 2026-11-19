@@ -21,13 +21,154 @@
 
 ## Ongoing Projects
 
-- Academic
-  1. [[Work/Agentic System For epidemiology/Home| Agentic System for pathogen analysis]]
-  2. [[Work/Combination of Evidence in MASs/Home| Combination of evidence in MAS]]
-  3. Code diff analysis
-- Athletics
-  - Basic workout (3 d/w)
-  - Football (2 d/w)
+```dataviewjs
+const workPages = dv.pages('"Work"')
+    .filter(p => p.type === "project" && dv.array(p.status).array().includes("active"))
+    .sort(p => p.file.name, "asc");
+
+const personalPages = dv.pages('"Personal"')
+    .filter(p => p.type === "project" && dv.array(p.status).array().includes("active"))
+    .sort(p => p.file.name, "asc");
+
+const allPages = [...workPages, ...personalPages];
+
+const rows = [];
+for (const p of allPages) {
+    const isWork = p.file.path.startsWith("Work/");
+    const type = isWork ? "Work" : "Personal";
+    const name = p.file.folder.split("/").pop();
+    const link = dv.fileLink(p.file.path, false, name);
+    const status = dv.array(p.status).join(", ") || "active";
+    
+    let details = "—";
+    if (isWork) {
+        const papers = dv.pages('"Work"')
+            .filter(paper => paper.type === "paper" && paper.file.path.startsWith(p.file.folder + "/Papers/"))
+            .map(paper => dv.fileLink(paper.file.path, false, paper.file.folder.split("/").pop()));
+        if (papers.length > 0) {
+            details = papers;
+        } else if (dv.array(p.areas).length > 0) {
+            details = dv.array(p.areas).join(", ");
+        }
+    } else {
+        if (dv.array(p.areas).length > 0) {
+            details = dv.array(p.areas).join(", ");
+        }
+    }
+    
+    rows.push([link, type, status, details]);
+}
+
+const container = dv.el("div", "", { cls: "ongoing-projects-dashboard" });
+
+// Filter bar UI with synced pill buttons and dropdown
+const filterBar = container.createEl("div");
+filterBar.style.display = "flex";
+filterBar.style.alignItems = "center";
+filterBar.style.justifyContent = "space-between";
+filterBar.style.flexWrap = "wrap";
+filterBar.style.gap = "8px";
+filterBar.style.marginBottom = "10px";
+
+const btnGroup = filterBar.createEl("div");
+btnGroup.style.display = "flex";
+btnGroup.style.alignItems = "center";
+btnGroup.style.gap = "6px";
+
+const selectGroup = filterBar.createEl("div");
+selectGroup.style.display = "flex";
+selectGroup.style.alignItems = "center";
+selectGroup.style.gap = "6px";
+
+const selectLabel = selectGroup.createEl("span", { text: "Filter:" });
+selectLabel.style.fontSize = "var(--font-ui-smaller, 0.85em)";
+selectLabel.style.color = "var(--text-muted)";
+
+const select = selectGroup.createEl("select", { cls: "dropdown" });
+select.style.fontSize = "var(--font-ui-smaller, 0.85em)";
+select.style.padding = "2px 8px";
+
+const filterOptions = [
+    { id: "all", label: "All", count: allPages.length },
+    { id: "work", label: "Work", count: workPages.length },
+    { id: "personal", label: "Personal", count: personalPages.length }
+];
+
+const buttons = [];
+filterOptions.forEach(opt => {
+    select.createEl("option", {
+        value: opt.id,
+        text: `${opt.label} (${opt.count})`
+    });
+    
+    const btn = btnGroup.createEl("button", {
+        text: `${opt.label} (${opt.count})`
+    });
+    buttons.push({ id: opt.id, el: btn });
+});
+
+const tableContainer = container.createEl("div", { cls: "projects-table-wrap" });
+await dv.api.table(["Project", "Domain", "Status", "Areas / Papers"], rows, tableContainer, dv.component, dv.currentFilePath);
+
+const emptyMsg = tableContainer.createEl("div", { text: "No projects match the selected filter." });
+emptyMsg.style.display = "none";
+emptyMsg.style.padding = "8px 0";
+emptyMsg.style.color = "var(--text-muted)";
+emptyMsg.style.fontStyle = "italic";
+
+function applyFilter(selectedId) {
+    buttons.forEach(({ id, el }) => {
+        const isActive = (id === selectedId);
+        el.style.padding = "3px 10px";
+        el.style.borderRadius = "var(--radius-s, 4px)";
+        el.style.fontSize = "var(--font-ui-smaller, 0.85em)";
+        el.style.cursor = "pointer";
+        el.style.border = "1px solid var(--background-modifier-border)";
+        el.style.transition = "all 0.15s ease";
+        if (isActive) {
+            el.style.backgroundColor = "var(--interactive-accent)";
+            el.style.color = "var(--text-on-accent, white)";
+            el.style.fontWeight = "600";
+        } else {
+            el.style.backgroundColor = "var(--background-secondary)";
+            el.style.color = "var(--text-muted)";
+            el.style.fontWeight = "400";
+        }
+    });
+    
+    if (select.value !== selectedId) {
+        select.value = selectedId;
+    }
+    
+    const trs = tableContainer.querySelectorAll("tbody tr");
+    let visibleCount = 0;
+    trs.forEach(tr => {
+        const domain = tr.children[1]?.textContent?.trim().toLowerCase();
+        if (selectedId === "all" || domain === selectedId) {
+            tr.style.display = "";
+            visibleCount++;
+        } else {
+            tr.style.display = "none";
+        }
+    });
+    
+    emptyMsg.style.display = visibleCount === 0 ? "block" : "none";
+}
+
+buttons.forEach(({ id, el }) => {
+    el.addEventListener("click", () => applyFilter(id));
+});
+
+select.addEventListener("change", (e) => {
+    applyFilter(e.target.value);
+});
+
+applyFilter("all");
+```
+
+> [!note]- Athletics & Habits
+> - Basic workout (3 d/w)
+> - Football (2 d/w)
 
 ## Currently Reading and watching (courses/playlists)
 
