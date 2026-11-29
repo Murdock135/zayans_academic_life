@@ -28,13 +28,15 @@ dv.table(["Project", "Type"], rows);
 ## Reading
 
 ```dataviewjs
-await dv.view("3 System/Scripts/media-progress", { folder: "4 Library/Items", mode: "reading" });
+const container = dv.container.createEl("div");
+await dv.view("3 System/Scripts/media-progress", { folder: "4 Library/Items", mode: "reading", container });
 ```
 
 ## Watching
 
 ```dataviewjs
-await dv.view("3 System/Scripts/media-progress", { folder: "4 Library/Items", mode: "watching" });
+const container = dv.container.createEl("div");
+await dv.view("3 System/Scripts/media-progress", { folder: "4 Library/Items", mode: "watching", container });
 ```
 
 ## Paper reading

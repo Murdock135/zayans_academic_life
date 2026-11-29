@@ -9,7 +9,10 @@ const items = dv.pages(JSON.stringify(input.folder))
         (watching ? item.kind === "show" : ["book", "textbook"].includes(item.kind)))
     .sort(item => item.file.mtime, "desc");
 const visibleItems = watching ? items : items.limit(5);
-const list = dv.el("div", "", { cls: "media-progress-list", attr: { "data-mode": input.mode } });
+// Use the container created before dv.view loads so overlapping refreshes render separately.
+const list = input.container;
+list.classList.add("media-progress-list");
+list.setAttribute("data-mode", input.mode);
 
 if (!visibleItems.length) {
     list.createEl("p", {

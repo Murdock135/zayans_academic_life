@@ -201,7 +201,7 @@ test('reading archive appends to the numbered Library before trashing the oldest
 
 test('Home: installed Dataview engine resolves research owners and reading progress',()=>require('./check-dataview.cjs')());
 
-test('Home media cards save book pages and show episodes directly to their Library notes',async()=>{
+test('Home media cards render once across overlapping refreshes and save to their Library notes',async()=>{
  const view=fs.readFileSync(path.join(root,'3 System/Scripts/media-progress.js'),'utf8');
  const books=file('4 Library/Items/Analysis.md');
  const show=file('4 Library/Items/TV show.md');
@@ -219,7 +219,7 @@ test('Home media cards save book pages and show episodes directly to their Libra
  });
  function element(tag,options={}){
   const children=[],events={};
-  return {tag,children,events,textContent:options.text,style:{setProperty(){}},
+  return {tag,children,events,textContent:options.text,style:{setProperty(){}},classList:{add(){}},
    get valueAsNumber(){return Number(this.value);},
    createEl:(childTag,opts)=>{const child=element(childTag,opts);children.push(child);return child;},
    addEventListener:(name,handler)=>{events[name]=handler;},
@@ -229,15 +229,27 @@ test('Home media cards save book pages and show episodes directly to their Libra
  for(const mode of ['reading','watching']){
   const rootEl=element('root');
   const dv={
+   container:rootEl,
    pages:source=>{assert.equal(source,'"4 Library/Items"');return wrap(pages);},
    array:value=>Array.isArray(value)?value:[value],
-   el:(tag,text,options)=>rootEl.createEl(tag,{text,...options}),
+   async view(viewPath,input){
+    assert.equal(viewPath,'3 System/Scripts/media-progress');
+    await Promise.resolve(); // Dataview loads the view file before executing it.
+    return vm.runInNewContext('(async()=>{'+view+'})()', {dv,input});
+   },
    app:{
     vault:{getFileByPath:p=>p},
     fileManager:{processFrontMatter:async(p,update)=>{const properties={};update(properties);writes.set(p,properties);}},
    },
   };
-  await vm.runInNewContext('(async()=>{'+view+'})()', {dv,input:{folder:'4 Library/Items',mode}});
+  const heading=mode==='reading'?'Reading':'Watching';
+  const block=home.split('## '+heading+'\n\n```dataviewjs\n')[1].split('\n```')[0];
+  const render=()=>{
+   rootEl.children.length=0; // Dataview clears the render block before each refresh.
+   return vm.runInNewContext('(async()=>{'+block+'})()', {dv});
+  };
+  await Promise.all([render(),render()]);
+  assert.equal(rootEl.children.length,1);
   const cards=rootEl.children[0].children;
   assert.equal(cards.length,1);
   const [header,,form]=cards[0].children;
