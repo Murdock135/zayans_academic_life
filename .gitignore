@@ -5,11 +5,11 @@
 .trash/
 
 # Generated test reports and disposable fixtures
-System/Tests/Results/
-System/Tests/Fixtures/
-Work/vault-test-*/
-Library/Items/vault-test-*/
-Library/Sessions/vault-test-*/
+3 System/Tests/Results/
+3 System/Tests/Fixtures/
+1 Work/vault-test-*/
+4 Library/Items/vault-test-*/
+4 Library/Sessions/vault-test-*/
 
 # Local runtime and OS artifacts
 __pycache__/

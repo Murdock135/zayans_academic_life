@@ -15,11 +15,11 @@ async function readProperties(app, file) {
 }
 
 function isResource(file) {
-  return file.extension === "md" && file.path.startsWith("Library/Items/");
+  return file.extension === "md" && file.path.startsWith("4 Library/Items/");
 }
 
 function isSession(file) {
-  return file.extension === "md" && file.path.startsWith("Library/Sessions/");
+  return file.extension === "md" && file.path.startsWith("4 Library/Sessions/");
 }
 
 /** Resolve a session's resource link relative to the session, including aliases. */
@@ -51,7 +51,7 @@ async function synchronize(app) {
 
   for (const file of files.filter(isResource)) {
     const properties = await readProperties(app, file);
-    if (properties.kind === "exploration") continue;
+    if (properties.kind === "exploration" || properties.kind === "show") continue;
     const session = latestSessions.get(file.path);
     // A direct resource edit wins over older session edits, including after restart.
     const useSession = session && session.file.stat.mtime > file.stat.mtime;

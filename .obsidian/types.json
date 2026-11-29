@@ -35,6 +35,9 @@
     "areas": "multitext",
     "current_page": "number",
     "total_pages": "number",
-    "progress": "number"
+    "progress": "number",
+    "season": "number",
+    "episodes_watched": "number",
+    "total_episodes": "number"
   }
 }

@@ -5,7 +5,7 @@
       "name": "Create reading event",
       "type": "Template",
       "command": false,
-      "templatePath": "System/Templates/Capture/Reading Event.md",
+      "templatePath": "3 System/Templates/Capture/Reading Event.md",
       "fileNameFormat": {
         "enabled": true,
         "format": "{{DATE:YYYY-MM-DD HHmmss-SSS}} Reading"
@@ -13,7 +13,7 @@
       "folder": {
         "enabled": true,
         "folders": [
-          "Library/Sessions"
+          "4 Library/Sessions"
         ],
         "chooseWhenCreatingNote": false,
         "createInSameFolderAsActiveFile": false,
@@ -48,7 +48,7 @@
             "id": "reading-log-with-archive-script",
             "name": "log-reading",
             "type": "UserScript",
-            "path": "System/Scripts/log-reading.js",
+            "path": "3 System/Scripts/log-reading.js",
             "settings": {}
           }
         ]
@@ -68,7 +68,7 @@
             "id": "new-project-script",
             "name": "new-project",
             "type": "UserScript",
-            "path": "System/Scripts/new-project.js",
+            "path": "3 System/Scripts/new-project.js",
             "settings": {}
           }
         ]
@@ -88,7 +88,7 @@
             "id": "new-personal-project-script",
             "name": "new-personal-project",
             "type": "UserScript",
-            "path": "System/Scripts/new-personal-project.js",
+            "path": "3 System/Scripts/new-personal-project.js",
             "settings": {}
           }
         ]
@@ -108,7 +108,7 @@
             "id": "new-paper-script",
             "name": "new-paper",
             "type": "UserScript",
-            "path": "System/Scripts/new-paper.js",
+            "path": "3 System/Scripts/new-paper.js",
             "settings": {}
           }
         ]
@@ -128,7 +128,7 @@
             "id": "1a866f23-679f-46a4-8f85-76343cb53e09",
             "name": "new-research-log",
             "type": "UserScript",
-            "path": "System/Scripts/new-research-log.js",
+            "path": "3 System/Scripts/new-research-log.js",
             "settings": {}
           }
         ]
@@ -148,7 +148,7 @@
             "id": "academic-vault-tests-script",
             "name": "run-in-obsidian",
             "type": "UserScript",
-            "path": "System/Tests/run-in-obsidian.js",
+            "path": "3 System/Tests/run-in-obsidian.js",
             "settings": {}
           }
         ]
@@ -163,8 +163,8 @@
   "templateFolderLauncherRow": "bottom",
   "devMode": false,
   "templateFolderPaths": [
-    "System/Templates/Capture",
-    "System/Templates"
+    "3 System/Templates/Capture",
+    "3 System/Templates"
   ],
   "announceUpdates": "major",
   "version": "2.27.0",

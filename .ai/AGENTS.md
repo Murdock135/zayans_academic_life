@@ -8,15 +8,16 @@ Agents operating in this repository must adhere to the structural conventions, m
 
 ## 1. Vault Topology & Where Things Belong
 
-The vault root contains **only** `Home.md` and four core directories. **Never create top-level directories or loose root notes.**
+The vault root contains `0 Home.md`, `Tasks Next.md`, and four numbered directories. **Never create other top-level directories or loose root notes.**
 
 | Location | Purpose | Rules & Conventions |
 | :--- | :--- | :--- |
-| `Home.md` | Starting dashboard & daily routine | Contains the morning checklist, currently reading table, research resume log, and standalone next tasks. |
-| `Work/` | Academic & professional research | Self-contained projects, papers, research logs, scratchpads, and project task rollups. |
-| `Personal/` | Learning, life, and personal projects | Lightweight projects (`Notes/`, `Home.md`, `Milestones.md`), areas, routines, and personal inbox. |
-| `Library/` | Shared knowledge & reading sessions | Reading catalog, books, textbooks, open-ended explorations, session notes, and CSV history archive. |
-| `System/` | Infrastructure & configuration | Templates, QuickAdd scripts, documentation, and the automated test suite. |
+| `0 Home.md` | Starting dashboard | Shows ongoing projects, reading, recent research entries, and standalone next tasks. |
+| `Tasks Next.md` | Standalone tasks and next-action views | Holds standalone tasks and shows tagged Work tasks, active personal-project next actions, and exploration tasks. |
+| `1 Work/` | Academic & professional research | Self-contained projects, papers, research logs, scratchpads, and project task rollups. |
+| `2 Personal/` | Learning, life, and personal projects | Lightweight projects (`Notes/`, `Home.md`, `Milestones.md`), areas, routines, and personal inbox. |
+| `3 System/` | Infrastructure & configuration | Templates, QuickAdd scripts, documentation, and the automated test suite. |
+| `4 Library/` | Shared knowledge & reading sessions | Reading catalog, books, textbooks, open-ended explorations, session notes, and CSV history archive. |
 
 ---
 
@@ -25,7 +26,7 @@ The vault root contains **only** `Home.md` and four core directories. **Never cr
 ### A. Work Projects & Nested Papers
 Work projects house academic research (e.g. `Agentic System For epidemiology` [SPARQ], `Combination of Evidence in MASs`).
 ```text
-Work/
+1 Work/
   Project Name/
     Home.md                   # type: project, status: [active], areas: []
     Milestones.md             # Outcome headings and task lists
@@ -45,12 +46,12 @@ Work/
 ```
 
 - **Shared vs. Paper Work**: General architecture, shared evaluations, and infrastructure live at project level. Manuscript drafts, submission tasks, target venues, and reviewer notes live in `Papers/Paper Name/`.
-- **Status Filtering**: Tasks appear in `Work/Projects.md` only when the owning project is `active`. For paper tasks, **both** the parent project and the paper must be `status: [active]`.
+- **Status Filtering**: Tasks appear in `1 Work/Projects.md` only when the owning project is `active`. For paper tasks, **both** the parent project and the paper must be `status: [active]`.
 
 ### B. Personal Projects
 Personal projects are lightweight, with no research log or scratch index needed.
 ```text
-Personal/
+2 Personal/
   Home.md                     # Active projects, next actions, and project directory
   Inbox.md                    # Unsorted personal ideas and thoughts
   Routines/                   # Reusable checklists and recurring habits
@@ -65,18 +66,18 @@ Personal/
 ### C. Library & Reading Management
 Shared across Work and Personal. Never copy a resource into individual project folders.
 ```text
-Library/
-  Catalog.base                # Bases catalog: All, Explorations, Reading, and Finished views
+4 Library/
+  Catalog.base                # Bases catalog: All, Explorations, Reading, Watching, and Finished views
   Sessions.md                 # Live view of the 200 most recent reading sessions
   Reading History.csv         # Long-term Excel-compatible archive for sessions > 200
   Items/                      # Resource records and Exploration notes
   Sessions/                   # Timestamped reading events (YYYY-MM-DD HHmmss-SSS Reading.md)
 ```
 
-- **Books & Textbooks**: Set `status: [reading]` and update `current_page` and `total_pages` on the resource note in `Library/Items/`. Individual session notes are unnecessary for everyday book reading.
-- **Papers & Articles**: Tracked via `Library/Sessions/` notes created via QuickAdd.
-- **Overflow Archiving**: The folder `Library/Sessions/` retains only the latest 200 sessions. `System/Scripts/log-reading.js` automatically archives older sessions into `Reading History.csv` and trashes the markdown session note. Do not manually delete or corrupt the CSV header.
-- **Explorations (`kind: exploration`)**: Open-ended interests (e.g., *DIY personal agents*). Use status `curious`, `exploring`, or `resting`. Tasks in explorations automatically appear in `Work/Tasks Next.md` under the *Personal explorations* callout without requiring `#next`.
+- **Books & Textbooks**: Set `status: [reading]` and update `current_page` and `total_pages` on the resource note in `4 Library/Items/`. Individual session notes are unnecessary for everyday book reading.
+- **Papers & Articles**: Tracked via `4 Library/Sessions/` notes created via QuickAdd.
+- **Overflow Archiving**: The folder `4 Library/Sessions/` retains only the latest 200 sessions. `3 System/Scripts/log-reading.js` automatically archives older sessions into `Reading History.csv` and trashes the markdown session note. Do not manually delete or corrupt the CSV header.
+- **Explorations (`kind: exploration`)**: Open-ended interests (e.g., *DIY personal agents*). Use status `curious`, `exploring`, or `resting`. Tasks in explorations automatically appear in `Tasks Next.md` under the *Personal explorations* callout without requiring `#next`.
 
 ---
 
@@ -98,7 +99,7 @@ areas: []
 ```yaml
 ---
 type: paper
-project: "[[Work/Project Name/Home|Project Name]]"
+project: "[[1 Work/Project Name/Home|Project Name]]"
 status:
   - active    # active, paused, completed, archived (controls task visibility)
 stage: idea   # idea, experiments, drafting, submitted, revision, published (publication progress)
@@ -120,7 +121,7 @@ areas:
 ---
 ```
 
-### Library Resource (`Library/Items/*.md`)
+### Library Resource (`4 Library/Items/*.md`)
 ```yaml
 ---
 title: "Book or Paper Title"
@@ -137,7 +138,7 @@ finished_on:
 ---
 ```
 
-### Library Exploration (`Library/Items/*.md`)
+### Library Exploration (`4 Library/Items/*.md`)
 ```yaml
 ---
 kind: exploration
@@ -149,26 +150,25 @@ topics:
 ---
 ```
 
-### Research Log (`Work/.../Research Log/*.md`)
+### Research Log (`1 Work/.../Research Log/*.md`)
 ```yaml
 ---
 type: research-log
 logged_at: 2026-11-19T12:00:00-06:00
-project: "[[Work/Project Name/Home|Project Name]]"
-paper: "[[Work/Project Name/Papers/Paper Name/Home|Paper Name]]"  # omitted if project-level
+project: "[[1 Work/Project Name/Home|Project Name]]"
+paper: "[[1 Work/Project Name/Papers/Paper Name/Home|Paper Name]]"  # omitted if project-level
 related_projects: []
 ---
 ```
 
-### Reading Session (`Library/Sessions/*.md`)
+### Reading Session (`4 Library/Sessions/*.md`)
 ```yaml
 ---
 type: reading-event
 logged_at: 2026-11-19T12:00:00-06:00
-resource: "[[Library/Items/Resource Name|Resource Name]]"
+resource: "[[4 Library/Items/Resource Name|Resource Name]]"
 projects: []
 current_page: 120
-progress_after: 40
 takeaway: "Core summary or insight from the sitting"
 ---
 ```
@@ -181,13 +181,13 @@ Tasks live directly inside their source notes—never copy tasks into secondary 
 
 | Task Type | Primary Location | How to Surface on Dashboards |
 | :--- | :--- | :--- |
-| **Standalone work action** | `Work/Tasks Next.md` | Automatically appears on `Home.md` (capped at 12). |
-| **Unprocessed work capture** | `Work/Inbox.md` | Triage manually into a project milestone, `Tasks Next`, or scratchpad. |
-| **Unprocessed personal idea** | `Personal/Inbox.md` | Triage manually into a personal project or exploration. |
-| **Work project / paper task** | Project or paper `Milestones.md` | Appears in `Work/Projects.md` when project is `active`. |
-| **Work immediate next action** | Project or paper `Milestones.md` | Add tag `#next`. Appears in `Work/Projects.md` and `Work/Tasks Next.md`. |
-| **Personal next action** | Personal `Milestones.md` or `Notes/*.md` | Add tag `#next`. Appears on `Personal/Home.md` and `Work/Tasks Next.md` (Personal callout). |
-| **Exploration task** | `Library/Items/*.md` (`kind: exploration`) | Any unfinished `- [ ]` checkbox appears under `Personal explorations` in `Work/Tasks Next.md`. No `#next` needed. |
+| **Standalone work action** | `Tasks Next.md` | Automatically appears on `0 Home.md` (capped at 12). |
+| **Unprocessed work capture** | `1 Work/Inbox.md` | Triage manually into a project milestone, `Tasks Next`, or scratchpad. |
+| **Unprocessed personal idea** | `2 Personal/Inbox.md` | Triage manually into a personal project or exploration. |
+| **Work project / paper task** | Project or paper `Milestones.md` | Appears in `1 Work/Projects.md` when project is `active`. |
+| **Work immediate next action** | Project or paper `Milestones.md` | Add tag `#next`. Appears in `1 Work/Projects.md` and `Tasks Next.md`. |
+| **Personal next action** | Personal `Milestones.md` or `Notes/*.md` | Add tag `#next`. Appears on `2 Personal/Home.md` and `Tasks Next.md` (Personal callout). |
+| **Exploration task** | `4 Library/Items/*.md` (`kind: exploration`) | Any unfinished `- [ ]` checkbox appears under `Personal explorations` in `Tasks Next.md`. No `#next` needed. |
 
 ### Task Formatting
 Use standard Obsidian Tasks format with completion metadata:
@@ -205,14 +205,14 @@ The vault contains automated test suites verifying query execution, link resolut
 
 ```bash
 # Run fast Node.js test suite (does not require Obsidian running)
-node --test System/Tests/workflows.test.cjs System/Tests/personal.test.cjs
+node --test "3 System/Tests/workflows.test.cjs" "3 System/Tests/personal.test.cjs"
 
 # Full integration test suite (requires Obsidian running with CLI enabled)
-python3 System/Tests/run.py
+python3 "3 System/Tests/run.py"
 ```
 
 ### Agent Rules Before Making Structural Changes:
 1. **Run fast tests** to verify that property schemas or query regexes haven't broken.
-2. **Dataview queries**: Do not alter Dataview property names (such as `current_page`, `total_pages`, `logged_at`, `status`) without checking `System/Tests/check-dataview.cjs` and dashboard queries.
+2. **Dataview queries**: Do not alter Dataview property names (such as `current_page`, `total_pages`, `logged_at`, `status`) without checking `3 System/Tests/check-dataview.cjs` and dashboard queries.
 3. **No stray paths**: When creating files or writing scripts, always resolve paths relative to the vault root. Never create absolute path fragments (e.g., `Users/...`) inside the vault.
 4. **Preserve single sources of truth**: Cross-link with wikilinks (`[[Note Name]]`) instead of duplicating content across project boundaries.

@@ -1,37 +1,98 @@
-.reading-progress-wrap {
-  display: inline-flex;
-  align-items: center;
+.media-progress-list {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.media-progress-card {
+  display: grid;
   gap: 0.55rem;
-  min-width: 9rem;
+  padding: 0.65rem;
+  border: 1px solid var(--background-modifier-border-hover);
+  border-radius: 0.8rem;
+  background: var(--background-secondary);
 }
 
-.reading-progress {
-  width: 6.5rem;
-  height: 0.65rem;
-  overflow: hidden;
-  border: 0;
-  border-radius: 999px;
-  background: var(--background-modifier-border);
-  vertical-align: middle;
+.media-progress-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
 }
 
-.reading-progress::-webkit-progress-bar {
-  border-radius: 999px;
-  background: var(--background-modifier-border);
+.media-progress-header .internal-link {
+  color: var(--text-normal);
+  font-weight: var(--font-medium);
+  overflow-wrap: anywhere;
 }
 
-.reading-progress::-webkit-progress-value {
-  border-radius: 999px;
-  background: linear-gradient(90deg, #28c76f, #00b8d9, #7c4dff);
-}
-
-.reading-progress::-moz-progress-bar {
-  border-radius: 999px;
-  background: linear-gradient(90deg, #28c76f, #00b8d9, #7c4dff);
-}
-
-.reading-progress-wrap > span {
-  min-width: 2.8rem;
-  color: var(--text-muted);
+.media-progress-edit {
+  margin-left: auto;
+  padding: 0 0.35rem;
+  height: auto;
+  color: var(--text-accent);
+  background: transparent;
+  box-shadow: none;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.media-progress-track {
+  position: relative;
+  height: 0.8rem;
+  border-radius: 999px;
+  background: var(--background-modifier-border);
+  overflow: hidden;
+}
+
+.media-progress-track-reading {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--background-modifier-border) 0 calc(25% - 2px),
+    var(--background-secondary) calc(25% - 2px) 25%
+  );
+}
+
+.media-progress-track::before {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--interactive-accent);
+  clip-path: inset(0 calc(100% - var(--media-fill, 0%)) 0 0 round 999px);
+  content: "";
+}
+
+.media-progress-track-reading::before {
+  background: linear-gradient(90deg, #2b79e5 2%, #66aa83 15%, #e4b665 60%, #d784b4 100%);
+}
+
+.media-progress-form:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem 0.75rem;
+}
+
+.media-progress-form label {
+  display: grid;
+  gap: 0.25rem;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.media-progress-form input {
+  width: 8ch;
+}
+
+.media-progress-empty {
+  color: var(--text-muted);
+}
+
+.media-progress-error {
+  width: 100%;
+  color: var(--text-error);
+}
+
+.media-progress-error:empty {
+  display: none;
 }

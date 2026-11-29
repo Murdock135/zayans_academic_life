@@ -1,7 +1,7 @@
 {
   "cssTheme": "",
   "theme": "obsidian",
-  "interfaceFontFamily": "Microsoft JhengHei",
+  "interfaceFontFamily": "",
   "textFontFamily": "Inter",
   "accentColor": "#0456fb",
   "enabledCssSnippets": [
@@ -11,5 +11,7 @@
     "project-name-colors",
     "milestone-timeline"
   ],
-  "showRibbon": true
+  "showRibbon": false,
+  "translucency": false,
+  "showViewHeader": true
 }
