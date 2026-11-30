@@ -39,7 +39,7 @@ const container = dv.container.createEl("div");
 await dv.view("3 System/Scripts/media-progress", { folder: "4 Library/Items", mode: "watching", container });
 ```
 
-## Paper reading
+## Reading logs
 
 ```dataview
 TABLE WITHOUT ID resource AS "Resource", logged_at AS "When", current_page AS "Page", choice(valid_progress, string(round(min(list(100, choice(valid_progress, current_page, 0) / choice(valid_progress, resource.total_pages, 1) * 100)), 1)) + "%", "—") AS "Progress", takeaway AS "Takeaway", file.link AS "Session"

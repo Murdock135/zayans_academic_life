@@ -1,0 +1,151 @@
+.reading-calendar {
+    display: grid;
+    gap: 0.75rem;
+}
+
+.reading-calendar-months {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+    gap: 1rem;
+}
+
+.reading-calendar-month {
+    position: relative;
+    min-width: 0;
+}
+
+.reading-calendar .reading-calendar-grid {
+    width: 100%;
+    margin: 0;
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 3px;
+}
+
+.reading-calendar-grid caption {
+    padding-bottom: 0.25rem;
+    text-align: start;
+    font-weight: var(--font-medium);
+}
+
+.reading-calendar .reading-calendar-grid :is(tr, th, td) {
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+
+.reading-calendar .reading-calendar-grid th {
+    padding-bottom: 4px;
+    color: var(--text-muted);
+    font-size: var(--font-ui-smaller);
+    font-weight: var(--font-normal);
+    text-align: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.reading-calendar .reading-calendar-day {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    width: 100%;
+    height: 2rem;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+    color: var(--text-normal);
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+}
+
+.reading-calendar [data-level] {
+    border-radius: 4px;
+    background-color: var(--background-modifier-hover);
+}
+
+.reading-calendar [data-level]:not([data-level="0"]) {
+    background-color: color-mix(
+        in srgb,
+        var(--interactive-accent) calc(14% + var(--reading-calendar-level) * 5.7%),
+        var(--background-primary)
+    );
+}
+
+.reading-calendar button:focus-visible {
+    outline: 2px solid var(--text-accent);
+    outline-offset: -2px;
+}
+
+.reading-calendar .reading-calendar-titles {
+    display: none;
+    position: absolute;
+    z-index: 1;
+    inset-inline: 0;
+    width: max-content;
+    max-width: calc(100% - 0.5rem);
+    box-sizing: border-box;
+    margin-block: 0;
+    margin-inline: auto;
+    padding: 0.45rem 0.65rem 0.45rem 1.55rem;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: var(--radius-s);
+    background: var(--background-primary);
+    color: var(--text-normal);
+    font-size: var(--font-ui-small);
+    list-style: disc outside;
+    overflow-wrap: anywhere;
+}
+
+.reading-calendar button[aria-expanded="true"] + .reading-calendar-titles {
+    display: block;
+}
+
+@media (hover: hover) {
+    .reading-calendar td:hover > .reading-calendar-titles {
+        display: block;
+    }
+}
+
+.reading-calendar-legend,
+.reading-calendar-legend-key {
+    display: flex;
+    align-items: center;
+}
+
+.reading-calendar-legend {
+    flex-wrap: wrap;
+    gap: 0.35rem 0.75rem;
+    color: var(--text-muted);
+    font-size: var(--font-ui-smaller);
+}
+
+.reading-calendar-legend-key {
+    gap: 0.3rem;
+}
+
+.reading-calendar-swatch {
+    width: 10px;
+    height: 10px;
+}
+
+.reading-calendar-ramp {
+    display: grid;
+    grid-auto-flow: column;
+    gap: 2px;
+}
+
+.reading-calendar .reading-calendar-ramp > .reading-calendar-swatch {
+    width: 8px;
+    border-radius: 2px;
+}
+
+.reading-calendar-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}

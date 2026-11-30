@@ -6,6 +6,7 @@
     "emojiStyle": "native",
     "iconColor": null,
     "recentlyUsedIcons": [
+      "LiCheckSmall",
       "LiAstroid",
       "LiLibrary",
       "🧑‍💼",
@@ -34,5 +35,6 @@
     "useInternalPlugins": false
   },
   "0 Home.md": "LiHome",
-  "Tasks Next.md": "LiAstroid"
+  "Dashboard.md": "LiAstroid",
+  "Tasks Next.md": "LiCheckSmall"
 }
