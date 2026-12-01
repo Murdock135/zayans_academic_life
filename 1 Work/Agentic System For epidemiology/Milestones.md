@@ -14,6 +14,9 @@
 ### Design 
 - [ ] #task Bound repeated identical failures e.g. an agent cannot make the same error more than 5 times.
 - [ ] #task Give the planner the ability to do a literature review
+- [ ] #task Add a readability check loop
+	- [ ] #task Create a *flash-kincaid readability test* function
+	- [ ] #task Put aggregator and readability in a sub-graph
 - [ ] #task Give the executor two things 
 	- [ ] #task a skill that describes an execution workflow
 	- [x] #task The index.json  [completion:: 2026-10-19]
@@ -105,3 +108,4 @@
 - [x] #task Make retry artifacts collision-safe: add versions to path suffix if artifact name already exists  [completion:: 2026-11-09] 🔒 [[2026-11-09]] 🕸️ Milestone 4-Design improvments, batch evals and writing > Design
 - [x] #task Write long documents in sections  [completion:: 2026-11-09] 🔒 [[2026-11-09]] 🕸️ Milestone 4-Design improvments, batch evals and writing > Design
 - [x] #task Detect `stopReason`  [completion:: 2026-11-09] 🔒 [[2026-11-09]] 🕸️ Milestone 4-Design improvments, batch evals and writing > Design
+- [x] #task Read up on the *flash-kincade readability test* and devise a way to use it.  [completion:: 2026-12-01] 🔒 [[2026-12-01]] 🕸️ Milestone 4-Design improvments, batch evals and writing > Design
