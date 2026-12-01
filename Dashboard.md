@@ -12,6 +12,7 @@ hide toolbar
 ## Reading calendar
 
 ```dataviewjs
-const container = dv.container.createDiv();
-await dv.view("3 System/Scripts/reading-calendar", { container });
+await dv.view("3 System/Scripts/reading-calendar", {
+    container: dv.container.createDiv({ cls: "reading-calendar" })
+});
 ```

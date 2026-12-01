@@ -8,9 +8,9 @@ status:
   - saved
   - reading
 finished_on:
-progress:
-total_pages:
-current_page: 15
+progress: 35.9
+total_pages: 92
+current_page: 33
 url: ""
 doi: ""
 topics: []

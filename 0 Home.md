@@ -1,3 +1,4 @@
+
 ## Ongoing Projects
 
 ```dataviewjs
@@ -60,15 +61,4 @@ FLATTEN regexreplace(file.folder, "/Research Log(/.*)?$", "") AS owner_folder
 FLATTEN regexreplace(owner_folder, "/Papers/.*$", "") AS project_folder
 SORT file.mtime DESC
 LIMIT 6
-```
-
-## Next tasks
-
-Clear standalone actions that do not belong to a project appear here. [[Tasks Next|Open the complete list]].
-
-```tasks
-not done
-path regex matches /^Tasks Next\.md$/
-limit 12
-hide toolbar
 ```

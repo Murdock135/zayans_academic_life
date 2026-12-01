@@ -36,13 +36,20 @@
 
 ### SPARQ judge
 
+# Misc
+- [ ] #task Learn how the `utils.bedrock_utils` module works.
 
 
 > [!abstract]- Other work
 > ### Optional housekeeping
+> - [ ] #task Streamline setup process
+> 	- [ ] #task Create an example `.env` file.
+> 	- [ ] #task Don't create a setup complete marker if datasets weren't downloaded or don't exist.
 > - [ ] #task Fix DevOps stuff
 > 	- [ ] #task fix dockerfile
 > 	- [ ] #task fix run scripts
+> - [ ] #task Improve organization
+> 	- [ ] #task Move agent instruction files into `.ai/`
 >
 > ### Future work
 > - [ ] #task Planner supervisor

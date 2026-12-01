@@ -7,9 +7,9 @@ kind: book
 status:
   - reading
 finished_on:
-progress: 10.2
+progress: 12.5
 total_pages: 305
-current_page: 31
+current_page: 38
 url: ""
 doi: ""
 topics:
