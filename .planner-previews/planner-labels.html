@@ -1,0 +1,99 @@
+<div id="planner-label-studies" class="viz-carousel viz-dotted-background" aria-label="Planner label designs">
+  <section data-variant="Outline" aria-label="Outline label design">
+    <div class="sample outline">
+      <div class="calendar-sample"><h3>December 2026</h3><span class="label"><b>4</b> scheduled items</span></div>
+      <div class="event-sample"><h3>Conference abstract</h3><dl>
+        <div class="label"><dt>Start</dt><dd><time datetime="2026-12-07">Dec 7</time></dd></div>
+        <div class="label due"><dt>Due</dt><dd><time datetime="2026-12-20">Dec 20</time></dd></div>
+      </dl></div>
+    </div>
+  </section>
+  <section data-variant="Soft pill" aria-label="Soft pill label design" hidden>
+    <div class="sample soft">
+      <div class="calendar-sample"><h3>December 2026</h3><span class="label"><b>4</b> scheduled items</span></div>
+      <div class="event-sample"><h3>Conference abstract</h3><dl>
+        <div class="label"><dt>Start</dt><dd><time datetime="2026-12-07">Dec 7</time></dd></div>
+        <div class="label due"><dt>Due</dt><dd><time datetime="2026-12-20">Dec 20</time></dd></div>
+      </dl></div>
+    </div>
+  </section>
+  <section data-variant="Split chip" aria-label="Split chip label design" hidden>
+    <div class="sample split">
+      <div class="calendar-sample"><h3>December 2026</h3><span class="label"><b>4</b><span>scheduled items</span></span></div>
+      <div class="event-sample"><h3>Conference abstract</h3><dl>
+        <div class="label"><dt>Start</dt><dd><time datetime="2026-12-07">Dec 7</time></dd></div>
+        <div class="label due"><dt>Due</dt><dd><time datetime="2026-12-20">Dec 20</time></dd></div>
+      </dl></div>
+    </div>
+  </section>
+  <section data-variant="Date tiles" aria-label="Date tile label design" hidden>
+    <div class="sample tiles">
+      <div class="calendar-sample"><h3>December 2026</h3><span class="label"><b>4</b> scheduled items</span></div>
+      <div class="event-sample"><h3>Conference abstract</h3><dl>
+        <div class="label"><dt>Start</dt><dd><time datetime="2026-12-07">Dec 7</time></dd></div>
+        <div class="label due"><dt>Due</dt><dd><time datetime="2026-12-20">Dec 20</time></dd></div>
+      </dl></div>
+    </div>
+  </section>
+</div>
+<style>
+  #planner-label-studies {
+    --label-surface: light-dark(#fff, #111418);
+    --label-ink: light-dark(#111a2c, #ebeff5);
+    --label-muted: light-dark(#52627a, #a5b2c6);
+    --label-line: light-dark(#dfe3e9, #343d49);
+    --label-soft: light-dark(#f1f4f8, #1c222c);
+    --label-due: light-dark(#eaf1ff, #192938);
+    --label-due-ink: light-dark(#264e91, #b8d3ff);
+    --label-mono: ui-monospace, Menlo, Consolas, monospace;
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  }
+  #planner-label-studies > section { min-height: 212px; padding: 12px; }
+  #planner-label-studies .sample {
+    min-height: 188px;
+    max-width: 520px;
+    margin-inline: auto;
+    background: var(--label-surface);
+    color: var(--label-ink);
+    border: 1px solid var(--label-line);
+    border-radius: 10px;
+  }
+  #planner-label-studies .sample > div { padding: 12px 16px; }
+  #planner-label-studies .event-sample { border-top: 1px solid var(--label-line); }
+  #planner-label-studies h3 { font-size: 15px; font-weight: 500; margin: 0 0 7px; color: inherit; }
+  #planner-label-studies dl { display: flex; flex-wrap: wrap; gap: 7px; margin: 0; }
+  #planner-label-studies dt { color: var(--label-muted); }
+  #planner-label-studies dd { margin: 0; }
+  #planner-label-studies .label {
+    display: inline-flex; align-items: center; gap: 7px; padding: 4px 9px;
+    color: var(--label-ink); font-size: 12px; border: 1px solid var(--label-line); border-radius: 7px;
+  }
+  #planner-label-studies .label :is(b, time) { font-family: var(--label-mono); font-weight: 500; white-space: nowrap; }
+  #planner-label-studies .label.due { color: var(--label-due-ink); }
+  #planner-label-studies .soft .label { border-color: transparent; border-radius: 99px; background: var(--label-soft); }
+  #planner-label-studies .soft .due { background: var(--label-due); }
+  #planner-label-studies .split .label { gap: 0; padding: 0; }
+  #planner-label-studies .split .label > * { padding: 4px 8px; }
+  #planner-label-studies .split .label > :first-child {
+    border-inline-end: 1px solid var(--label-line); border-radius: 6px 0 0 6px; background: var(--label-soft);
+  }
+  #planner-label-studies .split .due dt { color: var(--label-due-ink); background: var(--label-due); }
+  #planner-label-studies .tiles .calendar-sample b { color: var(--label-due-ink); }
+  #planner-label-studies .tiles dl > .label { display: grid; gap: 1px; min-width: 66px; background: var(--label-soft); }
+  #planner-label-studies .tiles dl > .due { background: var(--label-due); }
+</style>
+<script>
+  (() => {
+    const root = document.getElementById("planner-label-studies");
+    const settings = { appearance: "Follow chat" };
+    if (globalThis.Tweak) {
+      const control = new Tweak({
+        container: root,
+        onChange() {
+          root.style.colorScheme = { "Follow chat": "", Light: "light", Dark: "dark" }[settings.appearance];
+        }
+      });
+      control.addSelect(settings, "appearance", { label: "Appearance", options: ["Follow chat", "Light", "Dark"] });
+    }
+  })();
+</script>
