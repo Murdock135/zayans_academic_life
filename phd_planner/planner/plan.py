@@ -110,7 +110,11 @@ def validate_plan(plan):
         for item in checklist:
             if not isinstance(item, dict) or not isinstance(item.get("done"), bool):
                 raise ValueError("Each checklist item needs text and a completion status.")
-            items.append({"text": clean_text(item.get("text"), "Checklist item", 240), "done": item["done"]})
+            step = {"text": clean_text(item.get("text"), "Checklist item", 240), "done": item["done"]}
+            target_date = item.get("targetDate", "")
+            if target_date != "":
+                step["targetDate"] = clean_date(target_date, "Checklist target date")
+            items.append(step)
         clean_event = {
             "id": event_id, "title": title, "type": kind, "start": start,
             "deadline": deadline, "checklist": items,

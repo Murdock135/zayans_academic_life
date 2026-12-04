@@ -1,0 +1,382 @@
+---
+import '../styles/style.css';
+import '../styles/views.css';
+---
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="A local calendar for PhD milestones and deadlines.">
+  <title>PhD Planner</title>
+  <link rel="preload" href="/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+  <link rel="preload" href="/fonts/JetBrainsMono.ttf" as="font" type="font/ttf" crossorigin="anonymous">
+  <script is:inline src="/calendar-views.js" defer></script>
+  <script is:inline src="/event-page.js" defer></script>
+  <script is:inline src="/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" id="skip-link" href="#month-title">Skip to calendar</a>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <a class="brand no-underline text-planner-text" href="#/calendar">
+        <span class="brand-mark" aria-hidden="true">
+          <svg class="icon" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+          </svg>
+        </span>
+        <span>PhD Planner</span>
+      </a>
+      <div class="toolbar" aria-label="Planner controls">
+        <button type="button" id="import-button" disabled>
+          <svg class="icon import-mark" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+          <span>Import Sheet</span>
+        </button>
+        <button type="button" id="open-export" class="inline-flex items-center gap-1" disabled>
+          <svg class="icon export-mark" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+          <span>Export</span>
+        </button>
+        <button type="button" class="primary add-event" id="add-event" disabled>
+          <svg class="icon" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" d="M12 4v16m8-8H4"/></svg>
+          <span>Add Event</span>
+        </button>
+        <button type="button" id="theme-toggle" class="theme-toggle" aria-label="Switch to light mode">
+          <svg class="icon theme-sun" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/>
+          </svg>
+          <svg class="icon theme-moon" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/>
+          </svg>
+        </button>
+        <details class="planner-menu" id="planner-menu">
+          <summary aria-label="More options"><span class="menu-mark" aria-hidden="true"></span></summary>
+          <div class="menu-panel">
+            <span id="storage-label" class="muted">Local plan</span>
+            <button type="button" id="storage-button" disabled>Set up encryption</button>
+            <label class="appearance-control">Appearance
+              <select id="appearance-select">
+                <option value="system">System</option>
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+              </select>
+            </label>
+          </div>
+        </details>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell planner" id="planner-page">
+    <div class="dashboard panel">
+      <section class="goal-card" aria-labelledby="goal-title">
+        <div class="goal-content">
+          <header class="panel-header">
+            <svg class="icon goal-mark" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+            <h2 id="goal-title">Monthly goal</h2>
+            <span class="goal-month" id="goal-month"></span>
+          </header>
+          <form id="goal-form">
+            <label class="visually-hidden" id="goal-month-label" for="goal-input">Monthly goal</label>
+            <textarea id="goal-input" class="editable-text" name="goal" maxlength="320" rows="1" wrap="off" dir="auto" placeholder="Set one priority for the month" disabled></textarea>
+            <p class="form-error" id="goal-error" role="alert" hidden></p>
+          </form>
+        </div>
+        <div class="goal-metrics" id="goal-metrics" hidden>
+          <div class="goal-progress">
+            <div><label for="goal-progress-bar">Monthly checklist progress</label><output id="goal-progress-value">0%</output></div>
+            <progress id="goal-progress-bar" max="100" value="0"></progress>
+          </div>
+          <div class="goal-counts">
+            <span class="metric"><strong id="goal-event-count">0</strong> Events</span>
+            <span class="metric"><strong id="goal-deadline-count">0</strong> Deadlines</span>
+          </div>
+        </div>
+      </section>
+      <section class="radar-card" aria-labelledby="radar-title">
+        <header class="radar-heading">
+          <h2 id="radar-title"><i class="legend-diamond" aria-hidden="true"></i> Upcoming deadlines</h2>
+          <button type="button" class="quiet" id="radar-add" disabled>+ Set deadline</button>
+        </header>
+        <ul class="radar-list" id="radar-list"></ul>
+      </section>
+    </div>
+
+    <div class="calendar-workspace">
+      <section class="calendar-toolbar panel" aria-label="Calendar controls">
+          <div class="view-controls">
+            <nav class="month-navigation" id="period-navigation" aria-label="Calendar navigation">
+              <button type="button" id="previous-month" aria-label="Previous month"><svg class="icon" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg></button>
+              <button type="button" id="today">Today</button>
+              <h1 id="month-title" tabindex="-1" aria-live="polite" aria-atomic="true">Calendar</h1>
+              <button type="button" id="next-month" aria-label="Next month"><svg class="icon" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg></button>
+            </nav>
+            <div class="view-segments" id="calendar-view" role="radiogroup" aria-label="Calendar view">
+              <label><input type="radio" name="calendar-view" value="timeline" checked><span>Gantt</span></label>
+              <label><input type="radio" name="calendar-view" value="table"><span>Sheet</span></label>
+              <label><input type="radio" name="calendar-view" value="month"><span>Month</span></label>
+            </div>
+            <select id="more-views" aria-label="More calendar views">
+              <option value="">More</option>
+              <option value="year">Year</option>
+              <option value="agenda">Agenda</option>
+            </select>
+          </div>
+          <div class="filter-controls" id="calendar-filters">
+            <div class="track-filters" id="track-filters" role="group" aria-label="Filter by event type">
+              <button type="button" data-track="" aria-label="All tracks" aria-pressed="true">All</button>
+              <button type="button" class="event-conference" data-track="Conference" aria-pressed="false">Conference</button>
+              <button type="button" class="event-journal" data-track="Journal" aria-pressed="false">Journal</button>
+              <button type="button" class="event-talk" data-track="Talk" aria-pressed="false">Talk</button>
+              <button type="button" class="event-milestone" data-track="Milestone" aria-pressed="false">Milestone</button>
+              <button type="button" class="event-other" data-track="Other" aria-pressed="false">Other</button>
+            </div>
+            <label class="deadline-filter"><input type="checkbox" id="deadlines-only" aria-label="Deadlines only"> Deadlines</label>
+            <label class="calendar-search">
+              <svg class="icon" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path stroke-linecap="round" d="m15 15 5 5"/></svg>
+              <input type="search" id="calendar-search" aria-label="Search deliverables" placeholder="Search events">
+            </label>
+          </div>
+      </section>
+      <section class="calendar-card panel" aria-labelledby="month-title">
+        <p class="visually-hidden" id="deadline-count" role="status"></p>
+        <span id="calendar-keyboard-help" hidden>Use Left and Right to move between dates, or Home and End to jump to the start or end of the month.</span>
+        <span id="year-keyboard-help" hidden>Use the arrow keys to move between dates, or Home and End to jump to the start or end of the month.</span>
+        <div id="calendar-scroll" class="calendar-scroll" role="region" tabindex="0" aria-label="Scrollable Gantt calendar">
+          <div id="calendar" class="calendar"></div>
+        </div>
+        <footer class="timeline-footer" id="timeline-footer">
+          <div class="legend" aria-label="Timeline legend">
+            <span><i class="legend-bar" aria-hidden="true"></i> Work period</span>
+            <span><i class="legend-diamond" aria-hidden="true"></i> Deadline</span>
+            <span><i class="legend-target" aria-hidden="true"></i> Checklist target</span>
+          </div>
+          <p class="timeline-drag-help">Drag a bar to move it or drag an edge to resize.</p>
+          <p id="timeline-overflow" hidden>Scroll to see more dates.</p>
+        </footer>
+        <output id="timeline-drag-dates" class="timeline-drag-dates" hidden></output>
+        <div id="target-tooltip" class="target-tooltip" popover="manual" aria-hidden="true"></div>
+        <div id="calendar-alternate" hidden></div>
+        <nav class="sheet-pagination" id="sheet-pagination" aria-label="Event table pages" hidden>
+          <span class="muted" id="sheet-range" role="status" aria-atomic="true"></span>
+          <div class="sheet-page-actions">
+            <button type="button" id="sheet-previous" aria-controls="calendar-alternate">Previous</button>
+            <span id="sheet-page"></span>
+            <button type="button" id="sheet-next" aria-controls="calendar-alternate">Next</button>
+          </div>
+        </nav>
+      </section>
+    </div>
+
+    <noscript><p class="notice">Enable JavaScript to use the planner.</p></noscript>
+  </main>
+
+  <main class="shell event-page" id="event-page" hidden>
+    <header class="event-page-heading">
+      <a class="calendar-back" id="calendar-back" href="#/calendar">‹ Calendar</a>
+      <h1 id="event-title" tabindex="-1" dir="auto">Deadline</h1>
+      <p id="event-page-message" class="muted" role="status" hidden></p>
+      <div class="event-summary" id="event-summary" hidden>
+        <dl class="event-facts" id="event-facts"></dl>
+        <button type="button" id="edit-event-page">Edit details</button>
+      </div>
+    </header>
+    <div class="event-page-content" id="event-page-content" hidden>
+      <section class="panel event-checklist-card" aria-labelledby="event-checklist-title">
+        <header class="event-checklist-header">
+          <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h2 id="event-checklist-title">Checklist</h2>
+            <p id="event-checklist-status" class="muted" role="status"></p>
+          </div>
+          <span id="event-checklist-save-status" class="muted font-mono text-xs" role="status"></span>
+        </header>
+        <progress id="event-checklist-progress" max="1" value="0" aria-label="Checklist progress"></progress>
+        <ul id="event-page-checklist" class="event-page-checklist" aria-label="Checklist items"></ul>
+        <form id="event-checklist-form" class="checklist-composer flex items-center gap-2">
+          <label for="event-checklist-input" class="visually-hidden">New checklist item</label>
+          <input type="text" id="event-checklist-input" class="editable-text" maxlength="240" dir="auto" placeholder="Add a checklist item">
+          <button type="submit" id="event-checklist-add">Add</button>
+        </form>
+        <p class="form-error" id="event-checklist-error" role="alert" hidden></p>
+        <button type="button" id="event-checklist-retry" hidden>Retry save</button>
+      </section>
+      <section class="panel event-note-card" aria-labelledby="vault-note-title">
+        <header class="event-note-header">
+          <div>
+            <h2 id="vault-note-title">Vault note</h2>
+            <p class="muted" id="note-path" dir="auto"></p>
+          </div>
+          <button type="button" id="choose-note">Link note</button>
+        </header>
+        <form id="note-editor-form" hidden>
+          <div class="note-view-switch" role="group" aria-label="Markdown view">
+            <button type="button" id="preview-note-button" aria-pressed="true" aria-controls="note-preview">Preview</button>
+            <button type="button" id="edit-note-button" aria-pressed="false" aria-controls="note-source">Edit</button>
+            <button type="button" id="split-note-button" aria-pressed="false" aria-controls="note-source note-preview">Split</button>
+          </div>
+          <div class="note-panes" id="note-panes">
+            <div class="note-source" id="note-source" hidden>
+              <label for="note-editor" class="visually-hidden">Markdown source</label>
+              <textarea id="note-editor" class="editable-text" dir="auto" rows="14" spellcheck="false"></textarea>
+            </div>
+            <article class="markdown-preview" id="note-preview" aria-label="Rendered Markdown" aria-busy="false" dir="auto"></article>
+          </div>
+          <div class="note-editor-actions">
+            <button type="button" id="reload-note">Reload from file</button>
+            <button class="primary" id="save-note" type="submit">Save to file</button>
+          </div>
+        </form>
+        <button type="button" id="retry-note" hidden>Reload from file</button>
+        <p id="note-status" class="muted" role="status" aria-live="polite"></p>
+      </section>
+    </div>
+  </main>
+
+  <footer class="shell plan-footer">
+    <p id="plan-status" role="status" aria-live="polite"></p>
+  </footer>
+
+  <dialog id="event-dialog" aria-labelledby="event-heading">
+    <form id="event-form">
+      <header class="dialog-heading">
+        <h2 id="event-heading">New event</h2>
+        <button type="button" class="close-dialog quiet" data-close aria-label="Close event editor"><svg class="icon" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg></button>
+      </header>
+      <div class="form-body">
+        <div class="event-fields">
+          <label>Title<input name="title" maxlength="160" dir="auto" required autofocus></label>
+          <label>Type<select name="type">
+            <option>Conference</option><option>Journal</option><option>Talk</option><option>Milestone</option><option>Other</option>
+          </select></label>
+        </div>
+        <div class="date-fields">
+          <label>Work start <span class="optional">(optional)</span><input name="start" type="date" min="1901-01-01" max="9998-12-31"></label>
+          <label><span id="finish-date-label">Deadline</span><input name="deadline" type="date" min="1901-01-01" max="9998-12-31" required></label>
+        </div>
+        <label class="flex items-center gap-2"><input type="checkbox" name="isDeadline"> Treat as a deadline</label>
+        <fieldset class="event-details">
+          <legend>Event details <span class="optional">(optional)</span></legend>
+          <label>Event URL<input name="url" type="url" maxlength="2048" placeholder="https://" autocomplete="url"></label>
+          <div class="date-fields">
+            <label>Event start date<input name="eventStart" type="date" min="1901-01-01" max="9998-12-31"></label>
+            <label>Event end date<input name="eventEnd" type="date" min="1901-01-01" max="9998-12-31"></label>
+          </div>
+        </fieldset>
+        <fieldset class="checklist" id="new-event-checklist">
+          <legend>Checklist</legend>
+          <div id="checklist-items"></div>
+          <button type="button" id="add-checklist-item" class="quiet">+ Add checklist item</button>
+        </fieldset>
+        <p class="form-error" id="event-error" role="alert" hidden></p>
+      </div>
+      <footer class="dialog-footer">
+        <button type="button" id="delete-event" class="danger" hidden>Delete event</button>
+        <div class="dialog-actions">
+          <button type="button" data-close>Cancel</button>
+          <button type="submit" class="primary" id="save-event">Save</button>
+        </div>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="storage-dialog" aria-labelledby="storage-heading">
+    <form id="storage-form">
+      <header class="dialog-heading">
+        <h2 id="storage-heading">Encrypted plan</h2>
+        <button type="button" class="close-dialog" data-close aria-label="Close password prompt">×</button>
+      </header>
+      <div class="form-body">
+        <p id="storage-help" class="muted"></p>
+        <label>Password<input name="password" type="password" maxlength="1024" aria-describedby="storage-help" required autofocus></label>
+        <label id="confirm-label">Confirm password<input name="confirmation" type="password" autocomplete="new-password" maxlength="1024"></label>
+        <p class="form-error" id="storage-error" role="alert" hidden></p>
+      </div>
+      <footer class="dialog-footer">
+        <div class="dialog-actions">
+          <button type="button" data-close>Cancel</button>
+          <button type="submit" class="primary" id="storage-submit">Unlock</button>
+        </div>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="import-dialog" class="sheet-dialog" aria-labelledby="import-heading">
+    <form id="import-form">
+      <header class="dialog-heading">
+        <h2 id="import-heading">Import spreadsheet</h2>
+        <button type="button" class="close-dialog quiet" data-close aria-label="Close import dialog">×</button>
+      </header>
+      <div class="form-body">
+        <p class="muted" id="import-help">Choose an Excel workbook, CSV, or TSV. Delimited rows need <code>Title</code> and <code>Deadline</code> columns. <code>EndDate</code> also works.</p>
+        <label>Spreadsheet file<input name="workbook" type="file" accept=".xlsx,.csv,.tsv,.txt" aria-describedby="import-help"></label>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <label for="import-rows">Or paste rows from a spreadsheet</label>
+          <button type="button" id="insert-import-sample" class="quiet">Insert sample rows</button>
+        </div>
+        <textarea id="import-rows" name="rows" class="spreadsheet-text" rows="6" spellcheck="false"></textarea>
+        <p class="form-error" id="import-error" role="alert" hidden></p>
+      </div>
+      <footer class="dialog-footer">
+        <button type="button" id="import-to-export" class="quiet">Export instead</button>
+        <div class="dialog-actions">
+          <button type="button" data-close>Cancel</button>
+          <button type="submit" class="primary">Import rows</button>
+        </div>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="export-dialog" class="sheet-dialog" aria-labelledby="export-heading">
+    <form id="export-form">
+      <header class="dialog-heading">
+        <h2 id="export-heading">Export spreadsheet</h2>
+        <button type="button" class="close-dialog quiet" data-close aria-label="Close export dialog">×</button>
+      </header>
+      <div class="form-body">
+        <label for="export-preview">Spreadsheet preview</label>
+        <textarea id="export-preview" class="spreadsheet-text" rows="8" wrap="off" readonly></textarea>
+        <p id="export-note" class="export-note" hidden>Exported files can be read without a password.</p>
+        <p id="export-status" role="status" class="muted"></p>
+        <p id="export-error" role="alert" class="form-error" hidden></p>
+      </div>
+      <footer class="dialog-footer">
+        <button type="button" id="export-to-import" class="quiet">Import instead</button>
+        <div class="dialog-actions">
+          <button type="button" id="copy-tsv" disabled>Copy TSV</button>
+          <button type="button" id="export-button" data-export="xlsx" disabled>Download Excel</button>
+          <button type="button" id="export-csv" class="primary" data-export="csv" disabled>Download CSV</button>
+        </div>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="note-picker" aria-labelledby="note-picker-title">
+    <form id="note-picker-form">
+      <header class="dialog-heading">
+        <h2 id="note-picker-title">Link a vault note</h2>
+        <button type="button" class="close-dialog" data-close aria-label="Close note picker">×</button>
+      </header>
+      <div class="form-body">
+        <p class="muted">Choose an existing Markdown file. Edits you save here go straight to that file.</p>
+        <div class="note-picker-tools">
+          <label>Find a vault note<input id="note-search" type="search" placeholder="Name or folder" autofocus></label>
+          <button type="button" id="browse-notes" hidden>Browse files…</button>
+        </div>
+        <fieldset id="note-matches-group" class="note-matches-group" hidden>
+          <legend>Vault-relative paths</legend>
+          <div id="note-matches" class="note-matches"></div>
+        </fieldset>
+        <p id="note-search-status" class="muted" role="status" aria-live="polite"></p>
+        <p id="note-picker-error" class="form-error" role="alert" hidden></p>
+      </div>
+      <footer class="dialog-footer">
+        <button type="button" class="danger" id="unlink-note" hidden>Unlink note</button>
+        <div class="dialog-actions">
+          <button type="button" data-close>Cancel</button>
+          <button type="submit" class="primary" id="link-note" disabled>Link note</button>
+        </div>
+      </footer>
+    </form>
+  </dialog>
+</body>
+</html>

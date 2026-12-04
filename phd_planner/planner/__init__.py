@@ -1,0 +1,1 @@
+"""PhD Planner application package."""

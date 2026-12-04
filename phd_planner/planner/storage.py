@@ -10,8 +10,8 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
 
-from plan import MAX_FILE, clean_id, empty_plan, validate_plan
-from workbook import import_workbook
+from .plan import MAX_FILE, clean_id, empty_plan, validate_plan
+from .workbook import import_delimited, import_workbook
 
 
 MAGIC = b"PHD-PLAN\x01"
@@ -191,11 +191,12 @@ class PlanStore:
             self._current(mode, session, revision)
             return self._save(mode, plan, session)
 
-    def import_plan(self, mode, token, revision, data):
+    def import_plan(self, mode, token, revision, data, delimited=False):
         current = self.snapshot(mode, token)
         if current["revision"] != revision:
             raise PlanError(409, "The plan changed elsewhere. Reload the page before importing again.")
-        plan, imported = import_workbook(data, current["plan"])
+        importer = import_delimited if delimited else import_workbook
+        plan, imported = importer(data, current["plan"])
         return {**self.save(mode, token, revision, plan), "imported": imported}
 
     def create_personal(self, token, password, revision):

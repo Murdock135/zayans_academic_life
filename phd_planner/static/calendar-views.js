@@ -11,8 +11,10 @@ function isDeadline(event) {
 
 function filteredEvents() {
   const onlyDeadlines = byId("deadlines-only").checked;
+  const query = byId("calendar-search").value.trim().toLocaleLowerCase();
   return chronologicalEvents().filter((event) =>
-    (!activeTrack || event.type === activeTrack) && (!onlyDeadlines || isDeadline(event)));
+    (!activeTrack || event.type === activeTrack) && (!onlyDeadlines || isDeadline(event)) &&
+    (!query || event.title.toLocaleLowerCase().includes(query) || event.type.toLocaleLowerCase().includes(query)));
 }
 
 function chronologicalEvents() {
@@ -39,11 +41,14 @@ function deadlineStatus(deadline, today) {
   return null;
 }
 
-function checklistProgress(event) {
+function checklistProgress(event, compact = false) {
   const total = event.checklist.length;
   if (!total) return null;
   const done = event.checklist.filter((item) => item.done).length;
-  return element("span", done === total ? "checklist-complete" : "", `${done}/${total} complete`);
+  const fraction = `${done}/${total}`;
+  const progress = element("span", done === total ? "checklist-complete" : "", compact ? fraction : `${fraction} complete`);
+  if (compact) progress.append(element("span", "visually-hidden", " complete"));
+  return progress;
 }
 
 function renderDashboard() {
@@ -74,7 +79,8 @@ function renderDashboard() {
     const details = element("span", "radar-details");
     const progress = checklistProgress(event);
     const summary = [event.type, shortDate.format(fromDateKey(event.deadline)), progress?.textContent].filter(Boolean);
-    details.append(element("bdi", "radar-name", event.title), element("span", "radar-meta", summary.join(" · ")));
+    link.setAttribute("aria-description", summary.join(" · "));
+    details.append(element("bdi", "radar-name", event.title));
     const days = (Date.parse(event.deadline) - Date.parse(today)) / 86400000;
     const countdown = element("span", "radar-countdown", days ? `${dateNumber.format(days)}d left` : "Today");
     if (days) countdown.setAttribute("aria-label", `${days} ${days === 1 ? "day" : "days"} left`);
@@ -305,7 +311,7 @@ function renderTableView(events) {
   wrapper.setAttribute("aria-label", "Scrollable event sheet");
   const table = element("table", "schedule-sheet");
   const head = table.createTHead().insertRow();
-  for (const label of ["Event", "Track", "Start", "Due / End", "Checklist"]) {
+  for (const label of ["Deliverable", "Track", "Work start", "Due / End", "Checklist", "Vault note"]) {
     const cell = element("th", "", label);
     cell.scope = "col";
     head.append(cell);
@@ -314,7 +320,7 @@ function renderTableView(events) {
   if (!events.length) {
     const empty = body.insertRow().insertCell();
     empty.colSpan = head.cells.length;
-    empty.textContent = "No events yet.";
+    empty.textContent = "No events match this view.";
   }
   for (const event of events) {
     const row = body.insertRow();
@@ -333,13 +339,16 @@ function renderTableView(events) {
     }
     if (isDeadline(event)) row.cells[3].append(element("i", "sheet-deadline", "Deadline"));
     row.insertCell().append(checklistProgress(event) || "—");
+    const note = row.insertCell();
+    if (event.note) note.append(eventLink(event, "sheet-note", event.note.split("/").at(-1)));
+    else note.textContent = "—";
   }
   wrapper.append(table);
   return wrapper;
 }
 
 function renderEventSheet(host) {
-  const events = chronologicalEvents();
+  const events = filteredEvents();
   const lastPage = Math.max(1, Math.ceil(events.length / sheetPageSize));
   sheetPage = Math.min(sheetPage, lastPage);
   const start = (sheetPage - 1) * sheetPageSize;

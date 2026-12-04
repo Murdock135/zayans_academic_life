@@ -6,8 +6,8 @@ from markdown_it import MarkdownIt
 from mdit_py_plugins.front_matter import front_matter_plugin
 from mdit_py_plugins.tasklists import tasklists_plugin
 
-from notes import MAX_NOTE_BYTES
-from storage import PlanError
+from .notes import MAX_NOTE_BYTES
+from .storage import PlanError
 
 
 MAX_IMAGE_BYTES = 1024 * 1024

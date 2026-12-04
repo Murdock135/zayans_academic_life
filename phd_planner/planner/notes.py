@@ -8,8 +8,8 @@ from pathlib import Path
 from threading import Lock
 from urllib.parse import unquote, urlsplit
 
-from plan import clean_note_path
-from storage import PlanError, atomic_write
+from .plan import clean_note_path
+from .storage import PlanError, atomic_write
 
 
 MAX_NOTE_BYTES = 1024 * 1024

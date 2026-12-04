@@ -1,11 +1,13 @@
 "use strict";
 
 let eventNote = null;
+let eventChecklistEditor = null;
 let visibleEventId = null;
 let noteSearchTimer;
 let noteSearchRequest = 0;
 let noteView = "preview";
 let notePreviewRequest = 0;
+let notePreviewTimer;
 
 function eventPageId() {
   return /^#\/event\/([0-9a-f-]{36})$/i.exec(location.hash)?.[1]?.toLowerCase() || null;
@@ -34,6 +36,7 @@ function canDiscardNoteDraft() {
 
 function clearNoteEditor() {
   eventNote = null;
+  clearTimeout(notePreviewTimer);
   notePreviewRequest += 1;
   byId("note-editor").value = "";
   byId("note-editor").readOnly = false;
@@ -54,21 +57,24 @@ function setNoteStatus(message, error = false) {
 }
 
 function setNoteView(view) {
+  clearTimeout(notePreviewTimer);
+  notePreviewRequest += 1;
   noteView = view;
-  const preview = view === "preview";
-  byId("note-preview").hidden = !preview;
-  byId("note-source").hidden = preview;
-  byId("preview-note-button").setAttribute("aria-pressed", String(preview));
-  byId("edit-note-button").setAttribute("aria-pressed", String(!preview));
-  if (preview) renderNotePreview();
+  byId("note-preview").hidden = view === "edit";
+  byId("note-source").hidden = view === "preview";
+  byId("note-panes").classList.toggle("note-split", view === "split");
+  byId("preview-note-button").setAttribute("aria-pressed", String(view === "preview"));
+  byId("edit-note-button").setAttribute("aria-pressed", String(view === "edit"));
+  byId("split-note-button").setAttribute("aria-pressed", String(view === "split"));
+  if (view !== "edit") renderNotePreview();
 }
 
 async function renderNotePreview() {
   const context = eventNote;
-  if (!context?.revision || noteView !== "preview") return;
+  if (!context?.revision || noteView === "edit") return;
   const requestId = ++notePreviewRequest;
   const panel = byId("note-preview");
-  const isCurrent = () => requestId === notePreviewRequest && context === eventNote && noteView === "preview";
+  const isCurrent = () => requestId === notePreviewRequest && context === eventNote && noteView !== "edit";
   panel.setAttribute("aria-busy", "true");
   panel.replaceChildren(element("p", "muted", "Rendering Markdown…"));
   try {
@@ -95,6 +101,7 @@ function renderEventPage(id) {
 
   if (!event) {
     clearNoteEditor();
+    clearEventChecklist();
     byId("event-page-message").textContent = !state ?
       (planLoadFailed ? "Couldn’t open the plan. Return to the calendar to retry." : "Loading your plan…") :
       state.mode === "local" && state.hasPersonal ? "This deadline isn’t in the local plan. To see encrypted deadlines, unlock the plan from Menu." :
@@ -151,46 +158,145 @@ function renderEventPage(id) {
 }
 
 function renderEventChecklist(event) {
-  const total = event.checklist.length;
-  const complete = event.checklist.filter((item) => item.done).length;
-  const status = byId("event-checklist-status");
-  status.textContent = total ? `${complete} of ${total} complete` : "No checklist items yet.";
-  status.classList.toggle("checklist-complete", total > 0 && complete === total);
+  const baseline = JSON.stringify(event.checklist);
+  const editor = eventChecklistEditor;
+  if (editor?.id === event.id && editor.mode === state.mode &&
+      (editor.baseline === baseline || editor.saving || hasChecklistDraft())) return;
+  eventChecklistEditor = { id: event.id, mode: state.mode, baseline, pending: null, saving: false };
+  byId("event-checklist-input").value = "";
+  byId("event-page-checklist").replaceChildren(...event.checklist.map(eventChecklistRow));
+  setError("event-checklist-error");
+  byId("event-checklist-retry").hidden = true;
+  byId("event-checklist-save-status").textContent = "Saved";
+  updateChecklistControls();
+}
+
+function clearEventChecklist() {
+  eventChecklistEditor = null;
+  byId("event-page-checklist").replaceChildren();
+  byId("event-checklist-input").value = "";
+  byId("event-checklist-save-status").textContent = "";
+  setError("event-checklist-error");
+}
+
+function eventChecklistRow(item) {
+  const row = checklistRow(item, (neighbor) => {
+    (neighbor?.querySelector(".item-text") || byId("event-checklist-input")).focus({ preventScroll: true });
+    commitChecklist();
+  }, "li");
+  const text = row.querySelector(".item-text");
+  let lastText = item.text;
+  const commitText = () => {
+    text.value = text.value.trim() || lastText;
+    text.dispatchEvent(new Event("input"));
+    lastText = text.value;
+    commitChecklist();
+  };
+  text.addEventListener("change", commitText);
+  text.addEventListener("keydown", (event) => {
+    if (event.isComposing) return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      commitText();
+    } else if (event.key === "Escape") {
+      text.value = lastText;
+      text.dispatchEvent(new Event("input"));
+    }
+  });
+  row.querySelector(".item-done").addEventListener("change", commitChecklist);
+  const date = row.querySelector(".item-target-date");
+  date.addEventListener("change", () => {
+    if (date.reportValidity()) commitChecklist();
+  });
+  return row;
+}
+
+function hasChecklistDraft() {
+  return Boolean(eventChecklistEditor) &&
+    JSON.stringify(readChecklist(byId("event-page-checklist"))) !== eventChecklistEditor.baseline;
+}
+
+function updateChecklistControls() {
   const list = byId("event-page-checklist");
-  list.replaceChildren(...event.checklist.map((item, index) => {
-    const row = element("li", "");
-    const label = element("label", "");
-    const box = element("input", "");
-    box.type = "checkbox";
-    box.id = `event-step-${index}`;
-    box.checked = item.done;
-    const title = element("bdi", "", item.text);
-    label.append(box, title);
-    row.append(label);
-    box.addEventListener("change", async () => {
-      list.querySelectorAll("input").forEach((input) => { input.disabled = true; });
-      const checklist = event.checklist.map((step, position) => position === index ? { ...step, done: box.checked } : step);
-      try {
-        await updateEvent({ ...event, checklist }, "Checklist updated.");
-        if (eventPageId() === event.id) byId(box.id)?.focus();
-      } catch (error) {
-        box.checked = item.done;
-        list.querySelectorAll("input").forEach((input) => { input.disabled = false; });
-        showStatus(error.message, true);
-      }
-    });
-    return row;
-  }));
+  const total = list.children.length;
+  const complete = list.querySelectorAll(".item-done:checked").length;
+  const status = byId("event-checklist-status");
+  status.textContent = total ? complete + " of " + total + " complete" : "No checklist items yet.";
+  status.classList.toggle("checklist-complete", total > 0 && complete === total);
+  byId("event-checklist-progress").value = total ? complete / total : 0;
+  byId("event-checklist-input").disabled = total >= 100;
+  byId("event-checklist-add").disabled = total >= 100;
 }
 
-function updateEvent(event, message) {
-  const events = state.plan.events.map((item) => item.id === event.id ? event : item);
-  return savePlan({ ...state.plan, events }, message);
+async function commitChecklist() {
+  const editor = eventChecklistEditor;
+  if (!editor) return;
+  updateChecklistControls();
+  const list = byId("event-page-checklist");
+  if (list.querySelector("input:invalid")) return;
+  const checklist = readChecklist(list);
+  if (checklist.some((item) => !item.text)) return;
+  editor.pending = checklist;
+  if (editor.saving) return;
+
+  const status = byId("event-checklist-save-status");
+  const retry = byId("event-checklist-retry");
+  setError("event-checklist-error");
+  retry.hidden = true;
+  editor.saving = true;
+  try {
+    while (editor.pending && editor === eventChecklistEditor) {
+      const pending = editor.pending;
+      editor.pending = null;
+      if (JSON.stringify(pending) === editor.baseline) continue;
+      status.textContent = "Saving…";
+      const result = await updateEvent(editor.id, (event) => {
+        if (JSON.stringify(event.checklist) !== editor.baseline) {
+          throw new Error("The saved checklist changed elsewhere. Reload the event before editing it again.");
+        }
+        return { ...event, checklist: pending };
+      });
+      const saved = result.plan.events.find((event) => event.id === editor.id);
+      editor.baseline = JSON.stringify(saved.checklist);
+    }
+    if (editor === eventChecklistEditor) status.textContent = "Saved";
+  } catch (error) {
+    if (editor === eventChecklistEditor) {
+      status.textContent = "Unsaved";
+      setError("event-checklist-error", error.message);
+      retry.hidden = false;
+    }
+  } finally {
+    editor.saving = false;
+  }
 }
 
-function setNoteBusy(context, busy) {
+function setupEventChecklist() {
+  const form = byId("event-checklist-form");
+  const input = byId("event-checklist-input");
+  const list = byId("event-page-checklist");
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const text = input.value.trim();
+    if (!text || !eventChecklistEditor || list.children.length >= 100) return;
+    list.append(eventChecklistRow({ text, done: false }));
+    input.value = "";
+    input.focus({ preventScroll: true });
+    commitChecklist();
+  });
+  byId("event-checklist-retry").addEventListener("click", commitChecklist);
+}
+
+function updateEvent(id, update, message) {
+  return savePlan((plan) => {
+    if (!plan.events.some((event) => event.id === id)) throw new Error("This event could not be found.");
+    return { ...plan, events: plan.events.map((event) => event.id === id ? update(event) : event) };
+  }, message);
+}
+
+function setNoteBusy(context, busy, readOnly = busy) {
   context.busy = busy;
-  byId("note-editor").readOnly = busy;
+  byId("note-editor").readOnly = readOnly;
   for (const id of ["reload-note", "retry-note", "choose-note"]) byId(id).disabled = busy;
   byId("save-note").disabled = busy || !hasNoteDraft();
 }
@@ -222,27 +328,42 @@ async function loadEventNote(context) {
 }
 
 async function saveEventNote(event) {
-  event.preventDefault();
+  event?.preventDefault();
   const context = eventNote;
-  if (!context || context.busy || !hasNoteDraft()) return;
-  setNoteBusy(context, true);
+  if (!context || !hasNoteDraft()) return;
+  if (context.busy) {
+    if (byId("note-editor").value !== context.savingContent) context.saveAgain = true;
+    return;
+  }
+  const editor = byId("note-editor");
+  const content = editor.value;
+  context.savingContent = content;
+  setNoteBusy(context, true, false);
   setNoteStatus("Saving to the vault…");
   try {
     const note = await jsonRequest("/api/event-note", "PUT", {
       mode: context.mode, event: context.id, path: context.path,
-      revision: context.revision, content: byId("note-editor").value,
+      revision: context.revision, content,
     });
     if (context !== eventNote) return;
     context.revision = note.revision;
     context.baseline = note.content;
-    byId("note-editor").value = note.content;
-    setNoteStatus("Saved to the vault file.");
+    if (editor.value === content && content !== note.content) editor.value = note.content;
+    setNoteStatus(hasNoteDraft() ? "Unsaved changes" : "Saved to the vault file.");
     renderNotePreview();
     scheduleIdleCheck();
   } catch (error) {
+    context.saveAgain = false;
     if (context === eventNote) setNoteStatus(error.message, true);
   } finally {
-    if (context === eventNote) setNoteBusy(context, false);
+    if (context === eventNote) {
+      context.savingContent = null;
+      setNoteBusy(context, false);
+      if (context.saveAgain) {
+        context.saveAgain = false;
+        saveEventNote();
+      }
+    }
   }
 }
 
@@ -332,6 +453,7 @@ async function browseVaultNotes() {
 }
 
 function setupEventPage() {
+  setupEventChecklist();
   const picker = byId("note-picker");
   const pickerForm = byId("note-picker-form");
   const search = byId("note-search");
@@ -374,7 +496,7 @@ function setupEventPage() {
     const path = selectedVaultNote()?.value;
     if (!active || !path || byId("link-note").disabled) return;
     inForm(pickerForm, "note-picker-error", async () => {
-      await updateEvent({ ...active, note: path }, "Vault note linked.");
+      await updateEvent(active.id, (event) => ({ ...event, note: path }), "Vault note linked.");
       picker.close();
     });
   });
@@ -382,16 +504,30 @@ function setupEventPage() {
     const event = currentEvent();
     if (!event?.note) return;
     inForm(pickerForm, "note-picker-error", async () => {
-      await updateEvent({ ...event, note: "" }, "Vault note unlinked.");
+      await updateEvent(event.id, (latest) => ({ ...latest, note: "" }), "Vault note unlinked.");
       picker.close();
     });
   });
 
   byId("note-editor-form").addEventListener("submit", saveEventNote);
-  byId("preview-note-button").addEventListener("click", () => setNoteView("preview"));
-  byId("edit-note-button").addEventListener("click", () => setNoteView("edit"));
+  byId("note-editor").addEventListener("blur", saveEventNote);
+  byId("preview-note-button").addEventListener("click", () => {
+    saveEventNote();
+    setNoteView("preview");
+  });
+  for (const view of ["edit", "split"]) {
+    byId(view + "-note-button").addEventListener("click", () => {
+      setNoteView(view);
+      byId("note-editor").focus({ preventScroll: true });
+    });
+  }
   byId("note-editor").addEventListener("input", () => {
-    byId("save-note").disabled = !hasNoteDraft();
+    byId("save-note").disabled = eventNote?.busy || !hasNoteDraft();
+    if (noteView === "split") {
+      notePreviewRequest += 1;
+      clearTimeout(notePreviewTimer);
+      notePreviewTimer = setTimeout(renderNotePreview, 220);
+    }
     if (!byId("note-status").classList.contains("form-error")) {
       setNoteStatus(hasNoteDraft() ? "Unsaved changes" : "");
     }
@@ -409,9 +545,14 @@ function setupEventPage() {
   window.addEventListener("hashchange", () => {
     const previous = visibleEventId;
     const next = eventPageId();
-    if (previous && previous !== next && !canDiscardNoteDraft()) {
-      history.replaceState(null, "", `#/event/${previous}`);
-      return;
+    if (previous && previous !== next) {
+      const saving = eventChecklistEditor?.saving;
+      if (saving) showStatus("Wait for the checklist to finish saving.");
+      if (saving || (hasChecklistDraft() && !window.confirm("Discard unsaved checklist changes?")) ||
+          !canDiscardNoteDraft()) {
+        history.replaceState(null, "", `#/event/${previous}`);
+        return;
+      }
     }
     if (previous === next) return;
     render();
@@ -420,7 +561,7 @@ function setupEventPage() {
     destination.focus();
   });
   window.addEventListener("beforeunload", (event) => {
-    if (!hasNoteDraft()) return;
+    if (!hasNoteDraft() && !hasChecklistDraft() && !goalDrafts.size) return;
     event.preventDefault();
     event.returnValue = true;
   });

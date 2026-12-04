@@ -19,10 +19,14 @@ const eventFields = eventForm.elements;
 const goalForm = byId("goal-form");
 const goalInput = byId("goal-input");
 const goalDrafts = new Map();
+const goalSaves = new Map();
 const storageDialog = byId("storage-dialog");
 const storageForm = byId("storage-form");
 const importDialog = byId("import-dialog");
 const importForm = byId("import-form");
+const exportDialog = byId("export-dialog");
+let exportRequest = 0;
+let exportRows = "";
 const monthStart = (date) => new Date(date.getFullYear(), date.getMonth(), 1, 12);
 const pad = (number) => String(number).padStart(2, "0");
 const monthKey = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}`;
@@ -33,7 +37,7 @@ const securityChannel = typeof BroadcastChannel === "function" ? new BroadcastCh
 let month = monthStart(new Date());
 let state;
 let editing;
-let editingDeadline = false;
+let planWrites = Promise.resolve();
 let lockTimer;
 let planLoadFailed = false;
 let calendarView = "timeline";
@@ -111,8 +115,14 @@ function monthEnd(date) {
   return new Date(date.getFullYear(), date.getMonth() + 1, 0, 12);
 }
 
+function workOverlaps(event, first, last) {
+  return (event.start || event.deadline) <= last && event.deadline >= first;
+}
+
 function visibleInMonth(event, date) {
-  return (event.start || event.deadline) <= dateKey(monthEnd(date)) && event.deadline >= dateKey(date);
+  const prefix = `${monthKey(date)}-`;
+  return workOverlaps(event, dateKey(date), dateKey(monthEnd(date))) ||
+    event.checklist.some((item) => item.targetDate?.startsWith(prefix));
 }
 
 function dayClasses(day, todayKey) {
@@ -145,17 +155,18 @@ function renderEvent(event, lastDay, currentMonth, today) {
   dates.dateTime = event.deadline;
   dates.setAttribute("aria-label", `${hardDeadline ? "Due" : "Ends"} ${dayFormat.format(dueDate)}`);
   meta.append(dates);
-  const progress = checklistProgress(event);
+  const progress = checklistProgress(event, true);
   if (progress) meta.append(progress);
   const status = hardDeadline ? deadlineStatus(event.deadline, today) : null;
-  if (status) meta.append(status);
+  if (status) title.append(status);
   label.append(meta);
 
   const track = element("div", "day-track event-track");
   const first = `${currentMonth}-01`;
   const last = `${currentMonth}-${pad(lastDay)}`;
-  if (start < event.deadline || !hardDeadline) {
-    const bar = button("work-bar", "", () => showEventPage(event));
+  if (workOverlaps(event, first, last) && (start < event.deadline || !hardDeadline)) {
+    const bar = element("button", "work-bar");
+    bar.type = "button";
     bar.tabIndex = -1;
     const startDay = start < first ? 1 : Number(start.slice(-2));
     const endDay = event.deadline > last ? lastDay : Number(event.deadline.slice(-2));
@@ -175,21 +186,163 @@ function renderEvent(event, lastDay, currentMonth, today) {
     bar.classList.toggle("bar-ends-with-deadline", hardDeadline && event.deadline <= last);
     bar.title = `${event.title} · ${dateText}`;
     bar.setAttribute("aria-label", `Open ${event.title}, ${dateText}`);
+    for (const [edge, visible] of [["start", start >= first], ["end", event.deadline <= last]]) {
+      if (!visible) continue;
+      const handle = element("span", `timeline-resize-edge ${edge}`);
+      handle.dataset.resize = edge;
+      handle.setAttribute("aria-hidden", "true");
+      bar.append(handle);
+    }
     track.append(bar);
+    setupTimelineDrag(bar, track, event, first, last);
   }
-  if (hardDeadline && event.deadline <= last) {
-    const marker = button("deadline-marker", "", () => showEventPage(event));
+  if (hardDeadline && event.deadline >= first && event.deadline <= last) {
+    const marker = element("button", "deadline-marker");
+    marker.type = "button";
     marker.tabIndex = -1;
     marker.style.gridColumn = String(Number(event.deadline.slice(-2)));
     marker.title = `${event.title} · ${dayFormat.format(dueDate)}`;
     marker.setAttribute("aria-label", `Open deadline for ${event.title}, ${dayFormat.format(dueDate)}`);
     track.append(marker);
+    const resize = Boolean(track.querySelector(".work-bar"));
+    marker.classList.toggle("resize-deadline", resize);
+    setupTimelineDrag(marker, track, event, first, last, resize ? "end" : "");
   }
+  renderChecklistTargets(event, currentMonth, track);
   row.append(label, track);
   return row;
 }
 
+function shiftDate(key, days) {
+  const date = fromDateKey(key);
+  date.setDate(date.getDate() + days);
+  return dateKey(date);
+}
+
+function setupTimelineDrag(control, track, event, first, last, edge = "") {
+  const start = event.start || event.deadline;
+  const end = event.deadline;
+  const dates = byId("timeline-drag-dates");
+  let drag;
+  let suppressClick = false;
+  control.classList.add("draggable-schedule");
+  control.addEventListener("click", (click) => {
+    if (!suppressClick || !click.detail) showEventPage(event);
+    suppressClick = false;
+  });
+  control.addEventListener("pointerdown", (pointer) => {
+    if (pointer.button !== 0 || !pointer.isPrimary || pointer.pointerType === "touch") return;
+    const bar = track.querySelector(".work-bar");
+    const deadline = track.querySelector(".deadline-marker");
+    drag = {
+      pointerId: pointer.pointerId, from: pointer.clientX,
+      mode: edge || pointer.target.closest("[data-resize]")?.dataset.resize || "move",
+      bar, deadline, barColumn: bar?.style.gridColumn, deadlineColumn: deadline?.style.gridColumn,
+      dayWidth: track.getBoundingClientRect().width / Number(last.slice(-2)),
+      scrollLeft: calendarScroll.scrollLeft,
+    };
+    suppressClick = false;
+    control.setPointerCapture(pointer.pointerId);
+  });
+  control.addEventListener("pointermove", (pointer) => {
+    if (!drag || pointer.pointerId !== drag.pointerId) return;
+    const offset = pointer.clientX - drag.from + calendarScroll.scrollLeft - drag.scrollLeft;
+    if (!suppressClick && Math.abs(offset) < 5) return;
+    suppressClick = true;
+    const delta = Math.round(offset / drag.dayWidth);
+    const nextStart = drag.mode === "end" ? start : shiftDate(start, delta);
+    const nextEnd = drag.mode === "start" ? end : shiftDate(end, delta);
+    if (nextStart < "1901-01-01" || nextEnd > "9998-12-31" || nextStart > nextEnd) return;
+    drag.nextStart = nextStart;
+    drag.nextEnd = nextEnd;
+    const inView = nextStart <= last && nextEnd >= first;
+    drag.bar?.classList.toggle("schedule-outside", !inView);
+    if (drag.bar && inView) {
+      drag.bar.style.gridColumn = `${nextStart < first ? 1 : Number(nextStart.slice(-2))} / ${Number((nextEnd > last ? last : nextEnd).slice(-2)) + 1}`;
+    }
+    const deadlineInView = nextEnd >= first && nextEnd <= last;
+    drag.deadline?.classList.toggle("schedule-outside", !deadlineInView);
+    if (drag.deadline && deadlineInView) drag.deadline.style.gridColumn = String(Number(nextEnd.slice(-2)));
+    control.classList.add("dragging-schedule");
+    const bounds = control.getBoundingClientRect();
+    dates.style.left = `${Math.max(8, Math.min(pointer.clientX, document.documentElement.clientWidth - 192))}px`;
+    dates.style.top = `${Math.max(8, bounds.top - 35)}px`;
+    dates.textContent = nextStart === nextEnd ? eventFactDate.format(fromDateKey(nextEnd)) :
+      `${shortDate.format(fromDateKey(nextStart))} → ${shortDate.format(fromDateKey(nextEnd))}`;
+    dates.hidden = false;
+  });
+  function finish(pointer, commit) {
+    if (!drag || pointer.pointerId !== drag.pointerId) return;
+    const completed = drag;
+    drag = null;
+    dates.hidden = true;
+    if (completed.bar) completed.bar.style.gridColumn = completed.barColumn;
+    if (completed.deadline) completed.deadline.style.gridColumn = completed.deadlineColumn;
+    completed.bar?.classList.remove("schedule-outside");
+    completed.deadline?.classList.remove("schedule-outside");
+    control.classList.remove("dragging-schedule");
+    const { nextStart, nextEnd, mode } = completed;
+    if (!commit || !control.isConnected || !nextEnd || (nextStart === start && nextEnd === end)) return;
+    const updatedStart = !event.start && mode === "move" ? "" : nextStart;
+    updateEvent(event.id, (latest) => ({ ...latest, start: updatedStart, deadline: nextEnd }), "Schedule updated.")
+      .catch((error) => showStatus(error.message, true));
+  }
+  control.addEventListener("pointerup", (pointer) => finish(pointer, true));
+  control.addEventListener("pointercancel", (pointer) => finish(pointer, false));
+  control.addEventListener("lostpointercapture", (pointer) => finish(pointer, false));
+}
+
+function showTargetTooltip(marker, date, names) {
+  const tooltip = byId("target-tooltip");
+  if (!tooltip.showPopover) return;
+  tooltip.replaceChildren(element("strong", "", eventFactDate.format(fromDateKey(date))));
+  const list = element("ul", "");
+  for (const name of names) list.append(element("li", "", name));
+  tooltip.append(list);
+  tooltip.showPopover();
+  const bounds = marker.getBoundingClientRect();
+  const left = bounds.left + bounds.width / 2 - tooltip.offsetWidth / 2;
+  tooltip.style.left = `${Math.max(8, Math.min(left, document.documentElement.clientWidth - tooltip.offsetWidth - 8))}px`;
+  tooltip.style.top = `${bounds.top - tooltip.offsetHeight - 6 > 56 ? bounds.top - tooltip.offsetHeight - 6 : bounds.bottom + 6}px`;
+}
+
+function renderChecklistTargets(event, currentMonth, track) {
+  const targets = new Map();
+  for (const item of event.checklist) {
+    if (!item.targetDate?.startsWith(`${currentMonth}-`)) continue;
+    if (!targets.has(item.targetDate)) targets.set(item.targetDate, []);
+    targets.get(item.targetDate).push(item);
+  }
+  for (const date of [...targets.keys()].sort()) {
+    const items = targets.get(date);
+    const complete = items.every((item) => item.done);
+    const marker = eventLink(event, "checklist-target-marker", "");
+    marker.style.gridColumn = String(Number(date.slice(-2)));
+    marker.classList.toggle("target-complete", complete);
+    const names = items.map((item) => item.done ? `${item.text} (complete)` : item.text);
+    const description = `${event.title} · ${dayFormat.format(fromDateKey(date))} · ${names.join("; ")}`;
+    marker.setAttribute("aria-label", `Checklist ${items.length === 1 ? "target" : "targets"} · ${description}`);
+    if (byId("target-tooltip").showPopover) marker.removeAttribute("title");
+    else marker.title = description;
+    const symbol = element("span", "", items.length > 1 ? dateNumber.format(items.length) : complete ? "✓" : "");
+    symbol.setAttribute("aria-hidden", "true");
+    marker.append(symbol);
+    const tooltip = byId("target-tooltip");
+    marker.addEventListener("mouseenter", () => showTargetTooltip(marker, date, names));
+    marker.addEventListener("mouseleave", () => { if (document.activeElement !== marker) tooltip.hidePopover?.(); });
+    marker.addEventListener("focus", () => {
+      revealDate(marker);
+      showTargetTooltip(marker, date, names);
+    });
+    marker.addEventListener("blur", () => tooltip.hidePopover?.());
+    marker.addEventListener("keydown", (key) => { if (key.key === "Escape") tooltip.hidePopover?.(); });
+    track.append(marker);
+  }
+}
+
 function renderCalendar() {
+  byId("target-tooltip").hidePopover?.();
+  byId("timeline-drag-dates").hidden = true;
   const key = monthKey(month);
   const lastDay = monthEnd(month).getDate();
   const todayKey = dateKey(new Date());
@@ -261,7 +414,7 @@ function renderCalendar() {
 }
 
 function updateTimelineOverflow() {
-  byId("timeline-footer").hidden = calendarScroll.hidden || calendarScroll.scrollWidth <= calendarScroll.clientWidth + 1;
+  byId("timeline-overflow").hidden = calendarScroll.hidden || calendarScroll.scrollWidth <= calendarScroll.clientWidth + 1;
 }
 
 function render() {
@@ -270,7 +423,6 @@ function render() {
   byId("planner-page").hidden = Boolean(page);
   byId("event-page").hidden = !page;
   byId("skip-link").textContent = page ? "Skip to event" : "Skip to calendar";
-  const goal = state?.plan.goals[monthKey(month)];
   const sheet = calendarView === "table";
   const agenda = calendarView === "agenda";
   const year = calendarView === "year";
@@ -280,40 +432,36 @@ function render() {
   const next = byId("next-month");
   previous.hidden = next.hidden = sheet || agenda;
   byId("today").hidden = sheet;
-  byId("calendar-filters").hidden = sheet;
   byId("sheet-pagination").hidden = !sheet || !state;
   previous.setAttribute("aria-label", year ? "Previous year" : "Previous month");
   next.setAttribute("aria-label", year ? "Next year" : "Next month");
   previous.disabled = year ? month.getFullYear() === 1901 : monthKey(month) === "1901-01";
   next.disabled = year ? month.getFullYear() === 9998 : monthKey(month) === "9998-12";
-  byId("goal-text").textContent = goal || "Set one priority for the month.";
   byId("goal-month").textContent = shortMonthFormat.format(month);
-  byId("goal-text").classList.toggle("has-goal", Boolean(goal));
-  const goalAction = goal ? "Edit monthly goal" : "Set monthly goal";
-  byId("edit-goal").setAttribute("aria-label", goalAction);
-  byId("edit-goal").title = goalAction;
   renderGoalEditor();
-  ["add-event", "radar-add", "edit-goal", "import-button", "export-button", "export-csv", "storage-button"].forEach((id) => {
+  ["add-event", "radar-add", "import-button", "open-export", "export-button", "export-csv", "storage-button"].forEach((id) => {
     byId(id).disabled = !state;
   });
   const personal = state?.mode === "personal";
   byId("storage-label").textContent = personal ? "Encrypted plan" : state?.hasPersonal ? "Local plan · encrypted plan locked" : "Local plan";
   byId("storage-button").textContent = personal ? "Lock plan" : state?.hasPersonal ? "Unlock plan" : "Set up encryption";
   byId("export-note").hidden = !personal;
-  for (const control of byId("export-menu").querySelectorAll("[data-export]")) {
+  for (const control of exportDialog.querySelectorAll("[data-export], #copy-tsv")) {
     if (personal) control.setAttribute("aria-describedby", "export-note");
     else control.removeAttribute("aria-describedby");
   }
   if (page) {
+    byId("target-tooltip").hidePopover?.();
     renderEventPage(page);
   } else {
     if (eventNote) clearNoteEditor();
+    if (eventChecklistEditor) clearEventChecklist();
     renderDashboard();
     const timeline = calendarView === "timeline";
     const mainViews = byId("calendar-view").querySelectorAll("input");
     for (const input of mainViews) input.checked = input.value === calendarView;
-    byId("more-views").value = calendarView === "timeline" || calendarView === "table" ? "" : calendarView;
-    calendarScroll.hidden = byId("timeline-legend").hidden = !timeline;
+    byId("more-views").value = year || agenda ? calendarView : "";
+    calendarScroll.hidden = byId("timeline-footer").hidden = !timeline;
     byId("calendar-alternate").hidden = timeline;
     if (timeline) renderCalendar();
     else {
@@ -325,6 +473,7 @@ function render() {
 
 function chooseCalendarView(view) {
   if (!calendarViews.has(view)) return;
+  byId("target-tooltip").hidePopover?.();
   calendarView = view;
   try { localStorage.setItem("phd-planner-view", view); } catch { /* Use the view for this session. */ }
   showMonth(month);
@@ -365,7 +514,10 @@ function scheduleIdleCheck() {
 }
 
 function applyState(next, message) {
-  if (state && state.mode !== next.mode) goalDrafts.clear();
+  if (state && state.mode !== next.mode) {
+    goalDrafts.clear();
+    goalSaves.clear();
+  }
   if (state?.mode === "personal" && next.mode === "local") {
     document.querySelector("dialog[open]")?.close();
     eventForm.reset();
@@ -401,55 +553,103 @@ async function refreshState() {
   }
 }
 
-async function savePlan(plan, message) {
+function savePlan(update, message) {
   const mode = state.mode;
-  const next = await jsonRequest("/api/plan", "PUT", { mode, revision: state.revision, plan });
-  if (state.mode !== mode) throw new Error("The active plan changed. Reopen the plan and try again.");
-  applyState(next, message);
+  const checkMode = () => {
+    if (state.mode !== mode) throw new Error("The active plan changed. Reopen the plan and try again.");
+  };
+  const save = planWrites.then(async () => {
+    checkMode();
+    const plan = update(state.plan);
+    const next = await jsonRequest("/api/plan", "PUT", { mode, revision: state.revision, plan });
+    checkMode();
+    applyState(next, message);
+    return next;
+  });
+  planWrites = save.catch(() => {});
+  return save;
 }
 
-function checklistRow(item = { text: "", done: false }, focus = false) {
-  const row = element("div", "checklist-row");
+function checklistRow(item, onRemove, tag = "div") {
+  const row = element(tag, "checklist-row");
+  const inline = tag === "li";
   const checkTarget = element("label", "checklist-toggle");
   const done = element("input", "item-done");
   done.type = "checkbox";
   done.checked = item.done;
-  done.setAttribute("aria-label", item.text ? `Mark ${item.text} complete` : "Mark checklist item complete");
-  const text = element("input", "item-text");
+  const text = element("input", "item-text editable-text");
   text.type = "text";
   text.dir = "auto";
   text.value = item.text;
   text.maxLength = 240;
   text.placeholder = "Checklist item";
   text.setAttribute("aria-label", "Checklist item");
-  text.addEventListener("input", () => {
-    done.setAttribute("aria-label", text.value ? `Mark ${text.value} complete` : "Mark checklist item complete");
-  });
-  const remove = button("remove-item", "×", () => {
+  const dateLabel = element("label", "checklist-target-date");
+  const targetDate = element("input", "item-target-date");
+  targetDate.type = "date";
+  targetDate.min = "1901-01-01";
+  targetDate.max = "9998-12-31";
+  targetDate.value = item.targetDate || "";
+  const dateCaption = element("span", "", "Target date");
+  if (inline) {
+    dateLabel.classList.add("checklist-date-chip");
+    dateCaption.setAttribute("aria-hidden", "true");
+    const displayDate = () => {
+      dateCaption.textContent = targetDate.value ? shortDate.format(fromDateKey(targetDate.value)) : "+ Date";
+    };
+    displayDate();
+    targetDate.addEventListener("change", displayDate);
+  }
+  dateLabel.append(dateCaption, targetDate);
+  const remove = button("remove-item quiet", "×", () => {
+    const neighbor = row.nextElementSibling || row.previousElementSibling;
     row.remove();
-    byId("add-checklist-item").disabled = false;
-    byId("add-checklist-item").focus();
+    onRemove(neighbor);
   });
-  remove.setAttribute("aria-label", "Remove checklist item");
+  const updateLabels = () => {
+    const name = text.value.trim();
+    done.setAttribute("aria-label", name ? `Mark ${name} complete` : "Mark checklist item complete");
+    targetDate.setAttribute("aria-label", name ? `Target date for ${name}` : "Target date");
+    remove.setAttribute("aria-label", name ? `Remove ${name}` : "Remove checklist item");
+    text.setCustomValidity("");
+  };
+  updateLabels();
+  text.addEventListener("input", updateLabels);
   checkTarget.append(done);
-  row.append(checkTarget, text, remove);
-  byId("checklist-items").append(row);
-  byId("add-checklist-item").disabled = byId("checklist-items").children.length >= 100;
-  if (focus) text.focus();
+  row.append(checkTarget, text, dateLabel, remove);
+  return row;
+}
+
+function readChecklist(list) {
+  return [...list.children].map((row) => {
+    const item = { text: row.querySelector(".item-text").value.trim(), done: row.querySelector(".item-done").checked };
+    const targetDate = row.querySelector(".item-target-date").value;
+    if (targetDate) item.targetDate = targetDate;
+    return item;
+  });
+}
+
+function addEventFormChecklistItem() {
+  const add = byId("add-checklist-item");
+  const list = byId("checklist-items");
+  const row = checklistRow({ text: "", done: false }, () => {
+    add.disabled = false;
+    add.focus();
+  });
+  list.append(row);
+  add.disabled = list.children.length >= 100;
+  row.querySelector(".item-text").focus();
 }
 
 function openEvent(event, date, deadline = false) {
   editing = event?.id;
-  editingDeadline = event ? isDeadline(event) : deadline;
-  eventDialog.classList.toggle("editing-event", Boolean(event));
   eventForm.reset();
   eventFields.start.setCustomValidity("");
   setError("event-error");
-  const kind = editingDeadline ? "deadline" : "event";
-  byId("event-heading").textContent = `${editing ? "Edit" : "Add"} ${kind}`;
-  byId("finish-date-label").textContent = editingDeadline ? "Deadline" : "End date";
-  byId("save-event").textContent = editing ? `Save ${kind}` : "Add to Calendar";
+  eventFields.isDeadline.checked = event ? isDeadline(event) : deadline;
+  renderEventDrawerHeading();
   byId("delete-event").hidden = !event;
+  byId("new-event-checklist").hidden = Boolean(event);
   eventFields.title.value = event?.title || "";
   eventFields.type.value = event?.type || "Other";
   eventFields.start.value = event?.start || "";
@@ -460,9 +660,16 @@ function openEvent(event, date, deadline = false) {
   eventFields.eventEnd.setCustomValidity("");
   byId("checklist-items").replaceChildren();
   byId("add-checklist-item").disabled = false;
-  for (const item of event?.checklist || []) checklistRow(item);
   eventDialog.showModal();
 }
+
+function renderEventDrawerHeading() {
+  const deadline = eventFields.isDeadline.checked;
+  byId("event-heading").textContent = `${editing ? "Edit" : "New"} ${deadline ? "deadline" : "event"}`;
+  byId("finish-date-label").textContent = deadline ? "Deadline" : "End date";
+}
+
+eventFields.isDeadline.addEventListener("change", renderEventDrawerHeading);
 
 eventForm.addEventListener("submit", (submit) => {
   submit.preventDefault();
@@ -478,25 +685,21 @@ eventForm.addEventListener("submit", (submit) => {
     return;
   }
   inForm(eventForm, "event-error", async () => {
-    const checklist = [...byId("checklist-items").children].map((row) => ({
-      text: row.querySelector(".item-text").value.trim(), done: row.querySelector(".item-done").checked,
-    })).filter((item) => item.text);
+    const id = editing;
     const event = {
-      id: editing || crypto.randomUUID(), title: eventFields.title.value.trim(), type: eventFields.type.value,
-      start: eventFields.start.value, deadline: eventFields.deadline.value, checklist,
-      isDeadline: editingDeadline,
+      id: id || crypto.randomUUID(), title: eventFields.title.value.trim(), type: eventFields.type.value,
+      start: eventFields.start.value, deadline: eventFields.deadline.value,
+      isDeadline: eventFields.isDeadline.checked,
       url: eventFields.url.value.trim(), eventStart: eventFields.eventStart.value, eventEnd: eventFields.eventEnd.value,
     };
-    const original = state.plan.events.find((item) => item.id === editing);
-    if (original?.note) event.note = original.note;
-    const events = state.plan.events.filter((item) => item.id !== editing);
-    events.push(event);
-    await savePlan({ ...state.plan, events }, isDeadline(event) ? "Deadline saved." : "Event saved.");
-    eventDialog.close();
-    if (!original) {
-      month = monthStart(fromDateKey(event.deadline));
-      showEventPage(event);
+    const message = isDeadline(event) ? "Deadline saved." : "Event saved.";
+    if (id) await updateEvent(id, (original) => ({ ...original, ...event }), message);
+    else {
+      event.checklist = readChecklist(byId("checklist-items")).filter((item) => item.text);
+      await savePlan((plan) => ({ ...plan, events: [...plan.events, event] }), message);
     }
+    eventDialog.close();
+    if (!id && !eventPageId()) showMonth(fromDateKey(event.deadline));
   });
 });
 
@@ -504,7 +707,7 @@ byId("delete-event").addEventListener("click", () => {
   const event = state.plan.events.find((item) => item.id === editing);
   if (!event || !canDiscardNoteDraft() || !window.confirm(`Delete “${event.title}” and its checklist?`)) return;
   inForm(eventForm, "event-error", async () => {
-    await savePlan({ ...state.plan, events: state.plan.events.filter((item) => item.id !== editing) }, "Event deleted.");
+    await savePlan((plan) => ({ ...plan, events: plan.events.filter((item) => item.id !== event.id) }), "Event deleted.");
     eventDialog.close();
     location.hash = "/calendar";
   });
@@ -516,88 +719,88 @@ for (const field of [eventFields.start, eventFields.deadline]) {
 for (const field of [eventFields.eventStart, eventFields.eventEnd]) {
   field.addEventListener("input", () => eventFields.eventEnd.setCustomValidity(""));
 }
-byId("add-checklist-item").addEventListener("click", () => checklistRow(undefined, true));
+byId("add-checklist-item").addEventListener("click", addEventFormChecklistItem);
 
 function renderGoalEditor() {
   const key = monthKey(month);
-  const draft = goalDrafts.get(key);
-  const editingGoal = draft !== undefined;
-  if (goalForm.dataset.month !== key || goalForm.hidden !== !editingGoal) {
-    goalInput.value = draft ?? "";
-    setError("goal-error");
-  }
+  const value = goalDrafts.get(key) ?? state?.plan.goals[key] ?? "";
+  if (goalInput.value !== value) goalInput.value = value;
+  if (goalForm.dataset.month !== key) setError("goal-error");
   goalForm.dataset.month = key;
-  goalForm.hidden = !editingGoal;
-  byId("goal-display").hidden = editingGoal;
-  byId("goal-month-label").textContent = `Monthly goal for ${monthFormat.format(month)}`;
-  byId("clear-goal").hidden = !state?.plan.goals[key];
+  goalInput.disabled = !state;
+  byId("goal-month-label").textContent = "Monthly goal for " + monthFormat.format(month);
 }
-
-byId("edit-goal").addEventListener("click", () => {
-  const key = monthKey(month);
-  goalDrafts.set(key, state.plan.goals[key] || "");
-  renderGoalEditor();
-  goalInput.focus();
-});
 
 goalInput.addEventListener("input", () => goalDrafts.set(goalForm.dataset.month, goalInput.value));
-
-function finishGoalEditing(key) {
-  goalDrafts.delete(key);
-  renderGoalEditor();
-  if (monthKey(month) === key && !eventPageId()) byId("edit-goal").focus();
-}
-
-byId("cancel-goal").addEventListener("click", () => finishGoalEditing(goalForm.dataset.month));
-goalForm.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && goalForm.getAttribute("aria-busy") !== "true") {
+goalInput.addEventListener("keydown", (event) => {
+  if (event.isComposing) return;
+  if (event.key === "Escape") {
     event.preventDefault();
-    finishGoalEditing(goalForm.dataset.month);
+    goalDrafts.delete(goalForm.dataset.month);
+    renderGoalEditor();
+    setError("goal-error");
+  } else if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault();
+    saveGoal();
   }
 });
 
-function saveGoal(text) {
+async function saveGoal() {
   const key = goalForm.dataset.month;
-  inForm(goalForm, "goal-error", async () => {
-    const goals = { ...state.plan.goals };
-    if (text) goals[key] = text;
-    else delete goals[key];
-    goalInput.readOnly = true;
-    try {
-      await savePlan({ ...state.plan, goals }, text ? "Monthly goal saved." : "Monthly goal cleared.");
-      finishGoalEditing(key);
-    } finally {
-      goalInput.readOnly = false;
+  const draft = goalDrafts.get(key);
+  if (draft === undefined || !state) return;
+  const text = draft.trim();
+  const pending = goalSaves.get(key);
+  if (pending?.text === text) return;
+  if (!pending && text === (state.plan.goals[key] || "")) {
+    goalDrafts.delete(key);
+    renderGoalEditor();
+    return;
+  }
+  const commit = { text };
+  goalSaves.set(key, commit);
+  setError("goal-error");
+  try {
+    await savePlan((plan) => {
+      const goals = { ...plan.goals };
+      if (text) goals[key] = text;
+      else delete goals[key];
+      return { ...plan, goals };
+    }, text ? "Monthly goal saved." : "Monthly goal cleared.");
+    if (goalSaves.get(key) === commit && goalDrafts.get(key) === draft) goalDrafts.delete(key);
+    renderGoalEditor();
+  } catch (error) {
+    if (goalSaves.get(key) === commit) {
+      if (goalForm.dataset.month === key) setError("goal-error", error.message);
+      else showStatus(error.message, true);
     }
-  });
+  } finally {
+    if (goalSaves.get(key) === commit) goalSaves.delete(key);
+  }
 }
 
 goalForm.addEventListener("submit", (submit) => {
   submit.preventDefault();
-  saveGoal(goalInput.value.trim());
+  saveGoal();
 });
-byId("clear-goal").addEventListener("click", () => saveGoal(""));
+goalInput.addEventListener("blur", saveGoal);
 
 const plannerMenu = byId("planner-menu");
-const exportMenu = byId("export-menu");
 
 function closePlannerMenu(restoreFocus = false) {
   plannerMenu.open = false;
   if (restoreFocus) plannerMenu.querySelector("summary").focus();
 }
 
-for (const menu of [plannerMenu, exportMenu]) {
-  document.addEventListener("click", (event) => {
-    if (menu.open && !menu.contains(event.target)) menu.open = false;
-  });
-  menu.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && menu.open) {
-      event.preventDefault();
-      menu.open = false;
-      menu.querySelector("summary").focus();
-    }
-  });
-}
+document.addEventListener("click", (event) => {
+  if (plannerMenu.open && !plannerMenu.contains(event.target)) plannerMenu.open = false;
+});
+plannerMenu.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && plannerMenu.open) {
+    event.preventDefault();
+    closePlannerMenu(true);
+  }
+});
 
 byId("storage-button").addEventListener("click", async () => {
   if (!canDiscardNoteDraft()) return;
@@ -645,26 +848,52 @@ securityChannel?.addEventListener("message", (message) => {
   if (message.data === "lock" && state?.mode === "personal") refreshState();
 });
 
-byId("import-button").addEventListener("click", () => {
+function openImport() {
   if (!canDiscardNoteDraft()) return;
+  if (exportDialog.open) exportDialog.close();
   importForm.reset();
   setError("import-error");
   importDialog.showModal();
+}
+
+byId("import-button").addEventListener("click", openImport);
+byId("export-to-import").addEventListener("click", openImport);
+byId("import-rows").addEventListener("input", () => {
+  if (importForm.elements.rows.value.trim()) importForm.elements.workbook.value = "";
+});
+importForm.elements.workbook.addEventListener("change", () => {
+  if (importForm.elements.workbook.files.length) importForm.elements.rows.value = "";
+});
+byId("insert-import-sample").addEventListener("click", () => {
+  importForm.elements.workbook.value = "";
+  const rows = importForm.elements.rows;
+  rows.value = [
+    "Title,Track,StartDate,EndDate,IsDeadline",
+    ["Submit revised abstract", "Conference", defaultDeadline(), defaultDeadline(), "true"].join(","),
+  ].join("\n");
+  rows.focus({ preventScroll: true });
 });
 
 importForm.addEventListener("submit", (submit) => {
   submit.preventDefault();
+  const file = importForm.elements.workbook.files[0];
+  const rows = importForm.elements.rows.value.trim();
   inForm(importForm, "import-error", async () => {
-    const workbook = importForm.elements.workbook.files[0];
-    if (!workbook || !workbook.name.toLowerCase().endsWith(".xlsx")) throw new Error("Choose an Excel .xlsx workbook.");
-    const result = await request("/api/import", {
-      method: "POST", body: workbook,
+    if (!file && !rows) throw new Error("Choose a spreadsheet or paste rows to import.");
+    const isWorkbook = Boolean(file?.name.toLowerCase().endsWith(".xlsx"));
+    if (file && !isWorkbook && !/\.(csv|tsv|txt)$/i.test(file.name)) {
+      throw new Error("Choose an Excel workbook, CSV, or TSV file.");
+    }
+    await planWrites;
+    const result = await request("/api/import?format=" + (isWorkbook ? "xlsx" : "csv"), {
+      method: "POST", body: file || rows,
       headers: { "X-Plan-Mode": state.mode, "X-Plan-Revision": state.revision },
     });
     const next = await result.json();
     const { events, goals, checklistItems, firstDate } = next.imported;
-    const summary = `${events} ${events === 1 ? "event" : "events"}, ${goals} ${goals === 1 ? "goal" : "goals"}, ` +
-      `${checklistItems} checklist ${checklistItems === 1 ? "item" : "items"} imported.`;
+    const summary = events + " " + (events === 1 ? "event" : "events") + ", " +
+      goals + " " + (goals === 1 ? "goal" : "goals") + ", " +
+      checklistItems + " checklist " + (checklistItems === 1 ? "item" : "items") + " imported.";
     applyState(next, summary);
     importDialog.close();
     if (firstDate && !next.plan.goals[monthKey(month)] && !next.plan.events.some((event) => visibleInMonth(event, month))) {
@@ -673,32 +902,83 @@ importForm.addEventListener("submit", (submit) => {
   });
 });
 
+async function openExport() {
+  if (!state) return;
+  if (importDialog.open) importDialog.close();
+  const mode = state.mode;
+  const requestId = ++exportRequest;
+  byId("export-preview").value = "";
+  byId("copy-tsv").disabled = true;
+  setError("export-error");
+  byId("export-status").textContent = "Loading spreadsheet preview…";
+  exportDialog.showModal();
+  try {
+    await planWrites;
+    if (state.mode !== mode || !exportDialog.open || requestId !== exportRequest) return;
+    const response = await request("/api/export?mode=" + mode + "&format=tsv");
+    const contents = await response.text();
+    if (requestId !== exportRequest || !exportDialog.open || state.mode !== mode) return;
+    exportRows = contents;
+    byId("export-preview").value = contents;
+    byId("copy-tsv").disabled = !navigator.clipboard;
+    byId("export-status").textContent = "";
+    scheduleIdleCheck();
+  } catch (error) {
+    if (requestId === exportRequest && exportDialog.open) {
+      byId("export-status").textContent = "";
+      setError("export-error", error.message);
+    }
+  }
+}
+
+byId("open-export").addEventListener("click", openExport);
+byId("import-to-export").addEventListener("click", openExport);
+exportDialog.addEventListener("close", () => {
+  exportRequest += 1;
+  exportRows = "";
+  byId("export-preview").value = "";
+});
+byId("copy-tsv").addEventListener("click", async () => {
+  if (!exportRows) return;
+  setError("export-error");
+  try {
+    await navigator.clipboard.writeText(exportRows);
+    byId("export-status").textContent = "Copied tab-separated rows.";
+  } catch (error) {
+    setError("export-error", "Couldn’t copy the spreadsheet rows. Select the preview to copy them manually.");
+  }
+});
+
 async function exportPlan(event) {
   const control = event.target.closest("[data-export]");
   if (!control || control.disabled) return;
+  const mode = state.mode;
   const format = control.dataset.export;
-  exportMenu.open = false;
-  exportMenu.querySelector("summary").focus();
+  setError("export-error");
   control.disabled = true;
   try {
-    const response = await request(`/api/export?mode=${state.mode}&format=${format}`);
-    const url = URL.createObjectURL(await response.blob());
+    await planWrites;
+    if (state.mode !== mode || !exportDialog.open) return;
+    const response = await request("/api/export?mode=" + mode + "&format=" + format);
+    const blob = await response.blob();
+    if (state.mode !== mode || !exportDialog.open) return;
+    const url = URL.createObjectURL(blob);
     const link = element("a");
     link.href = url;
-    link.download = `phd-plan.${format}`;
+    link.download = "phd-plan." + format;
     document.body.append(link);
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     scheduleIdleCheck();
-    showStatus(format === "csv" ? "Schedule exported as CSV." : "Workbook exported.");
+    byId("export-status").textContent = format === "csv" ? "Schedule exported as CSV." : "Workbook exported.";
   } catch (error) {
-    showStatus(error.message, true);
+    setError("export-error", error.message);
   } finally {
     control.disabled = !state;
   }
 }
-exportMenu.addEventListener("click", exportPlan);
+exportDialog.addEventListener("click", exportPlan);
 
 const systemTheme = matchMedia("(prefers-color-scheme: dark)");
 const appearance = byId("appearance-select");
@@ -730,6 +1010,12 @@ for (const dialog of document.querySelectorAll("dialog")) {
   dialog.addEventListener("cancel", (event) => {
     if (dialog.querySelector("[aria-busy=true]")) event.preventDefault();
   });
+  dialog.addEventListener("click", (event) => {
+    if (event.target !== dialog || dialog.querySelector("[aria-busy=true]")) return;
+    const bounds = dialog.getBoundingClientRect();
+    if (event.clientX < bounds.left || event.clientX > bounds.right ||
+        event.clientY < bounds.top || event.clientY > bounds.bottom) dialog.close();
+  });
 }
 
 byId("calendar-view").addEventListener("change", ({ target }) => chooseCalendarView(target.value));
@@ -746,6 +1032,11 @@ byId("track-filters").addEventListener("click", (event) => {
   render();
 });
 byId("deadlines-only").addEventListener("change", render);
+byId("calendar-search").addEventListener("input", () => {
+  sheetPage = 1;
+  render();
+});
+calendarScroll.addEventListener("scroll", () => byId("target-tooltip").hidePopover?.());
 byId("previous-month").addEventListener("click", () => movePeriod(-1));
 byId("next-month").addEventListener("click", () => movePeriod(1));
 byId("today").addEventListener("click", () => {

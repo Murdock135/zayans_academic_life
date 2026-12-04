@@ -1,4 +1,4 @@
-from csv import writer
+from csv import Error as CSVError, reader, writer
 from datetime import date, datetime
 from io import BytesIO, StringIO
 from uuid import uuid4
@@ -9,12 +9,12 @@ from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
 from openpyxl.workbook.properties import CalcProperties
 
-from plan import MAX_CHECKLIST, MAX_EVENTS, MAX_GOALS, TYPES, clean_id, validate_plan
+from .plan import MAX_CHECKLIST, MAX_EVENTS, MAX_GOALS, TYPES, clean_date, clean_id, validate_plan
 
 
 EVENT_COLUMNS = ("Event ID", "Title", "Type", "Start date", "Deadline", "Vault note",
                  "Event URL", "Event start date", "Event end date", "Is deadline")
-CHECKLIST_COLUMNS = ("Event ID", "Item", "Done")
+CHECKLIST_COLUMNS = ("Event ID", "Item", "Done", "Target date")
 GOAL_COLUMNS = ("Month", "Goal")
 CSV_COLUMNS = ("Title", "Category", "StartDate", "EndDate", "IsDeadline", "ProgressPct",
                "ChecklistSummary", "EventURL", "VaultNote", "EventStartDate", "EventEndDate")
@@ -52,8 +52,9 @@ def export_workbook(plan):
          event.get("isDeadline", True))
         for event in plan["events"]
     ))
-    add_table(workbook.create_sheet("Checklists"), CHECKLIST_COLUMNS, (38, 62, 12), (
-        (event["id"], item["text"], item["done"])
+    add_table(workbook.create_sheet("Checklists"), CHECKLIST_COLUMNS, (38, 62, 12, 17), (
+        (event["id"], item["text"], item["done"],
+         date.fromisoformat(item["targetDate"]) if item.get("targetDate") else None)
         for event in plan["events"] for item in event["checklist"]
     ))
     add_table(workbook.create_sheet("Monthly goals"), GOAL_COLUMNS, (15, 80), sorted(plan["goals"].items()))
@@ -71,17 +72,20 @@ def csv_cell(value):
     return value
 
 
-def export_csv(plan):
+def export_csv(plan, delimiter=","):
     output = StringIO(newline="")
-    table = writer(output)
+    table = writer(output, delimiter=delimiter)
     table.writerow(CSV_COLUMNS)
     for event in plan["events"]:
         checklist = event["checklist"]
         completed = sum(item["done"] for item in checklist)
         total = len(checklist)
         progress = round(100 * completed / total) if total else 0
-        items = "; ".join(("[x] " if item["done"] else "[ ] ") + item["text"]
-                          for item in checklist)
+        items = "; ".join(
+            ("[x] " if item["done"] else "[ ] ") + item["text"]
+            + (f" (target {item['targetDate']})" if item.get("targetDate") else "")
+            for item in checklist
+        )
         summary = f"{completed}/{total} ({items})" if items else "0/0"
         values = (event["title"], event["type"], event["start"], event["deadline"],
                   "TRUE" if event.get("isDeadline", True) else "FALSE", progress, summary,
@@ -160,6 +164,90 @@ def import_workbook(data, plan):
         workbook.close()
 
 
+def read_event_rows(rows, events, source):
+    incoming = {}
+    for row_number, row in rows:
+        try:
+            event_id = clean_id(row["event id"]) if row.get("event id") else str(uuid4())
+            if event_id in incoming:
+                raise ValueError("Event IDs must be unique.")
+            kind = str(row.get("type") or "Other").strip().lower()
+            start = sheet_date(row.get("start date"))
+            incoming[event_id] = {
+                "id": event_id, "title": row["title"],
+                "type": next((value for value in TYPES if value.lower() == kind), kind),
+                "start": "" if start is None else start, "deadline": sheet_date(row["deadline"]),
+                "checklist": events.get(event_id, {}).get("checklist", []),
+            }
+            note = row.get("vault note", events.get(event_id, {}).get("note"))
+            if note is not None:
+                incoming[event_id]["note"] = note
+            previous = events.get(event_id, {})
+            flag = row.get("is deadline")
+            incoming[event_id]["isDeadline"] = previous.get("isDeadline", True) if flag is None else sheet_done(flag)
+            for column, field in (("event url", "url"), ("event start date", "eventStart"),
+                                  ("event end date", "eventEnd")):
+                value = row.get(column, previous.get(field))
+                if value is not None:
+                    incoming[event_id][field] = value if field == "url" else sheet_date(value)
+        except ValueError as error:
+            raise ValueError(f"{source}, row {row_number}: {error}") from error
+
+    return incoming
+
+
+def delimited_event_rows(data):
+    try:
+        contents = data.decode("utf-8-sig")
+    except UnicodeDecodeError as error:
+        raise ValueError("Use UTF-8 for CSV or tab-separated text.") from error
+    header_line = next((line for line in contents.splitlines() if line.strip()), "")
+    delimiter = "\t" if "\t" in header_line else ","
+    aliases = {column.lower().replace(" ", ""): column.lower() for column in EVENT_COLUMNS}
+    aliases.update({"track": "type", "category": "type", "enddate": "deadline", "duedate": "deadline"})
+    rows = reader(StringIO(contents, newline=""), delimiter=delimiter, strict=True)
+    try:
+        header = next((row for row in rows if any(cell.strip() for cell in row)), [])
+        columns = {}
+        for index, cell in enumerate(header):
+            name = aliases.get("".join(cell.lower().split()))
+            if not name:
+                continue
+            if name in columns:
+                raise ValueError(f"The import repeats the {name} column.")
+            columns[name] = index
+        if not {"title", "deadline"} <= columns.keys():
+            raise ValueError("Include Title and Deadline columns, or use EndDate for Deadline.")
+
+        count = 0
+        for row in rows:
+            if not any(cell.strip() for cell in row):
+                continue
+            count += 1
+            if count > MAX_EVENTS:
+                raise ValueError("The delimited file has too many events.")
+            if len(row) > len(header):
+                raise ValueError(f"Row {rows.line_num} has extra columns. Check the quoted fields.")
+            yield rows.line_num, {
+                name: row[index] if index < len(row) else None for name, index in columns.items()
+            }
+    except CSVError as error:
+        raise ValueError(f"Row {rows.line_num}: check the CSV or tab-separated formatting.") from error
+
+
+def import_delimited(data, plan):
+    events = {event["id"]: event for event in plan["events"]}
+    incoming = read_event_rows(delimited_event_rows(data), events, "Delimited import")
+    if not incoming:
+        raise ValueError("Include at least one event to import.")
+    events.update(incoming)
+    merged = validate_plan({**plan, "events": list(events.values())})
+    return merged, {
+        "events": len(incoming), "checklistItems": 0, "goals": 0,
+        "firstDate": min(event["deadline"] for event in incoming.values()),
+    }
+
+
 def merge_sheets(workbook, plan):
     sheets = {sheet.title.strip().lower(): sheet for sheet in workbook.worksheets}
     events = {event["id"]: event for event in plan["events"]}
@@ -171,32 +259,8 @@ def merge_sheets(workbook, plan):
         event_sheet = next(iter(sheets.values()))
 
     if event_sheet is not None:
-        for row_number, row in spreadsheet_rows(event_sheet, ("title", "deadline"), MAX_EVENTS):
-            try:
-                event_id = clean_id(row["event id"]) if row.get("event id") else str(uuid4())
-                if event_id in incoming:
-                    raise ValueError("Event IDs must be unique.")
-                kind = str(row.get("type") or "Other").strip().lower()
-                start = sheet_date(row.get("start date"))
-                incoming[event_id] = {
-                    "id": event_id, "title": row["title"],
-                    "type": next((value for value in TYPES if value.lower() == kind), kind),
-                    "start": "" if start is None else start, "deadline": sheet_date(row["deadline"]),
-                    "checklist": events.get(event_id, {}).get("checklist", []),
-                }
-                note = row.get("vault note", events.get(event_id, {}).get("note"))
-                if note is not None:
-                    incoming[event_id]["note"] = note
-                previous = events.get(event_id, {})
-                flag = row.get("is deadline")
-                incoming[event_id]["isDeadline"] = previous.get("isDeadline", True) if flag is None else sheet_done(flag)
-                for column, field in (("event url", "url"), ("event start date", "eventStart"),
-                                      ("event end date", "eventEnd")):
-                    value = row.get(column, previous.get(field))
-                    if value is not None:
-                        incoming[event_id][field] = value if field == "url" else sheet_date(value)
-            except ValueError as error:
-                raise ValueError(f"{event_sheet.title}, row {row_number}: {error}") from error
+        rows = spreadsheet_rows(event_sheet, ("title", "deadline"), MAX_EVENTS)
+        incoming = read_event_rows(rows, events, event_sheet.title)
 
     checklist_rows = 0
     if "checklists" in sheets:
@@ -206,7 +270,11 @@ def merge_sheets(workbook, plan):
                 event_id = clean_id(row["event id"])
                 if event_id not in incoming and event_id not in events:
                     raise ValueError("The event ID must match an event in the workbook or plan.")
-                checklists.setdefault(event_id, []).append({"text": row["item"], "done": sheet_done(row["done"])})
+                item = {"text": row["item"], "done": sheet_done(row["done"])}
+                target_date = sheet_date(row.get("target date"))
+                if target_date not in (None, ""):
+                    item["targetDate"] = clean_date(target_date, "Checklist target date")
+                checklists.setdefault(event_id, []).append(item)
                 checklist_rows += 1
             except ValueError as error:
                 raise ValueError(f"Checklists, row {row_number}: {error}") from error
